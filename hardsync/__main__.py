@@ -1,0 +1,93 @@
+"""Command-line interface: ``python3 -m hardsync``."""
+
+import argparse
+import os
+import sys
+import time
+
+from .demo import PATCH_DIR, render_demo
+from .patch import PatchError, load_patch
+from .render import SAMPLE_RATE, dbfs, normalize, peak, render_sequence, write_wav
+
+
+def _report(path, samples, sr, elapsed):
+    print("wrote %s: %.2f s, %d samples @ %d Hz mono 16-bit, peak %.1f dBFS "
+          "(rendered in %.1f s)" % (path, len(samples) / float(sr), len(samples),
+                                     sr, dbfs(peak(samples)), elapsed))
+
+
+def cmd_render(args):
+    try:
+        patch = load_patch(args.patch)
+    except (OSError, PatchError) as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 2
+    t0 = time.time()
+    try:
+        samples = render_sequence(patch, args.notes, args.bpm, args.rate)
+    except ValueError as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 2
+    samples = normalize(samples)
+    write_wav(args.out, samples, args.rate)
+    print("patch: %s (%s)" % (patch["name"], args.patch))
+    _report(args.out, samples, args.rate, time.time() - t0)
+    return 0
+
+
+def cmd_demo(args):
+    t0 = time.time()
+    samples, names = render_demo(args.rate)
+    out = args.out or "demo.wav"
+    write_wav(out, samples, args.rate)
+    print("parts: %s" % ", ".join(names))
+    _report(out, samples, args.rate, time.time() - t0)
+    return 0
+
+
+def cmd_patches(args):
+    for fname in sorted(os.listdir(PATCH_DIR)):
+        if fname.endswith(".json") and not fname.startswith("."):
+            p = load_patch(os.path.join(PATCH_DIR, fname))
+            print("%-18s %-16s osc1=%-8s osc2=%-8s filter=%s@%gHz%s" % (
+                fname, p["name"], p["osc1"]["wave"], p["osc2"]["wave"],
+                p["filter"]["type"], p["filter"]["cutoff"],
+                "  [sync]" if p["osc2"]["sync"] else ""))
+    return 0
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(
+        prog="python3 -m hardsync",
+        description="HardSync offline synthesizer: render JSON patches to WAV.")
+    ap.add_argument("--demo", action="store_true",
+                    help="render the built-in multi-part demo (to --out or demo.wav)")
+    ap.add_argument("--out", default=None, help="output path for --demo")
+    ap.add_argument("--rate", type=int, default=SAMPLE_RATE,
+                    help="sample rate in Hz (default 44100)")
+    sub = ap.add_subparsers(dest="cmd")
+    r = sub.add_parser("render", help="render a patch's note sequence to WAV")
+    r.add_argument("--patch", required=True, help="path to a JSON patch")
+    r.add_argument("--out", default="out.wav", help="output WAV path")
+    r.add_argument("--notes", default=None,
+                   help='override notes, e.g. "A3:1/2 C4+E4:1 r:1/4"')
+    r.add_argument("--bpm", type=float, default=None, help="override tempo")
+    r.add_argument("--rate", type=int, default=SAMPLE_RATE)
+    sub.add_parser("patches", help="list bundled patches")
+    return ap
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if args.demo:
+        return cmd_demo(args)
+    if args.cmd == "render":
+        return cmd_render(args)
+    if args.cmd == "patches":
+        return cmd_patches(args)
+    build_parser().print_help()
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
