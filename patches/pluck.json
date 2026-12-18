@@ -1,0 +1,10 @@
+{
+  "name": "Highpass Pluck",
+  "osc1": {"wave": "triangle", "level": 0.7},
+  "osc2": {"wave": "square", "level": 0.25, "octave": 1},
+  "filter": {"type": "highpass", "cutoff": 220, "resonance": 0.9, "env_amount": 0.0},
+  "amp_env": {"attack": 0.002, "decay": 0.22, "sustain": 0.0, "release": 0.12},
+  "filter_env": {"attack": 0.002, "decay": 0.1, "sustain": 0.0, "release": 0.1},
+  "gain": 0.8,
+  "sequence": {"bpm": 140, "notes": "E5:1/2 B4:1/2 G4:1/2 E4:1/2 G4:1/2 B4:1/2 E5:1"}
+}

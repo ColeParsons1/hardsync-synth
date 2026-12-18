@@ -1,0 +1,97 @@
+"""A monophonic subtractive voice: 2 oscillators + noise -> biquad -> VCA.
+
+Signal flow per sample::
+
+    LFO --vibrato--> osc1 ---------------\\
+                      | wrap (hard sync)  +--> mix --> biquad --> x amp env --> out
+                      v                  /       ^ cutoff from filter env,
+    filter env --> osc2 pitch ---------/          keytracking
+    noise -----------------------------/
+
+When ``osc2.sync`` is true, osc2's phase is reset every time osc1 completes a
+cycle. Sweeping osc2's pitch above osc1 (via ``osc2.pitch_env``) then gives
+the classic tearing hard-sync lead sound while the perceived pitch stays
+locked to osc1.
+"""
+
+import math
+import random
+
+from .env import ADSR
+from .filter import Biquad
+from .osc import Oscillator
+
+CONTROL_PERIOD = 16  # samples between filter coefficient updates
+MIDDLE_C = 261.6255653005986
+
+
+class Voice(object):
+    def __init__(self, patch, sample_rate=44100):
+        self.patch = patch
+        self.sample_rate = sample_rate
+
+    def render_note(self, freq, duration, velocity=1.0, max_release=4.0):
+        """Render one note: ``duration`` seconds of gate plus its release tail.
+
+        Returns a list of float samples. Rendering is fully deterministic for
+        a given patch (noise uses ``random.Random(patch['seed'])``).
+        """
+        p = self.patch
+        sr = self.sample_rate
+        o1p, o2p, fp = p["osc1"], p["osc2"], p["filter"]
+        osc1 = Oscillator(o1p["wave"], sr, o1p["pulse_width"])
+        osc2 = Oscillator(o2p["wave"], sr, o2p["pulse_width"])
+        ae = p["amp_env"]
+        fe = p["filter_env"]
+        amp_env = ADSR(ae["attack"], ae["decay"], ae["sustain"], ae["release"], sr)
+        flt_env = ADSR(fe["attack"], fe["decay"], fe["sustain"], fe["release"], sr)
+        flt = Biquad(fp["type"], fp["cutoff"], fp["resonance"], sr)
+        rng = random.Random(p["seed"])
+
+        l1, l2, noise = o1p["level"], o2p["level"], p["noise"]
+        sync = bool(o2p["sync"])
+        ratio2 = 2.0 ** (o2p["octave"] + o2p["detune_cents"] / 1200.0)
+        pitch_env = o2p["pitch_env"]
+        base_cut = fp["cutoff"] * 2.0 ** (fp["keytrack"] * math.log(freq / MIDDLE_C, 2))
+        env_amt = fp["env_amount"]
+        lfo_rate = p["lfo"]["rate"]
+        vib = p["lfo"]["vibrato_cents"]
+        gain = p["gain"] * velocity
+        two_pi_lfo = 2.0 * math.pi * lfo_rate / sr
+
+        gate_n = max(1, int(round(duration * sr)))
+        limit = gate_n + int(max_release * sr)
+        amp_env.gate_on()
+        flt_env.gate_on()
+        out = []
+        append = out.append
+        i = 0
+        fenv = 0.0
+        while i < limit:
+            if i == gate_n:
+                amp_env.gate_off()
+                flt_env.gate_off()
+            fenv = flt_env.next()
+            if i % CONTROL_PERIOD == 0:
+                flt.set(base_cut * 2.0 ** (env_amt * fenv))
+            f1 = freq
+            if vib:
+                f1 = freq * 2.0 ** (vib * math.sin(two_pi_lfo * i) / 1200.0)
+            f2 = f1 * ratio2
+            if pitch_env:
+                f2 *= 2.0 ** (pitch_env * fenv / 12.0)
+            s = l1 * osc1.step(f1)
+            if sync and osc1.wrapped:
+                # Align the slave to where the master is now, so the reset
+                # happens at the sub-sample instant the master wrapped.
+                osc2.reset(osc1.phase * f2 / f1)
+            if l2:
+                s += l2 * osc2.step(f2)
+            if noise:
+                s += noise * (2.0 * rng.random() - 1.0)
+            a = amp_env.next()
+            append(flt.process_sample(s) * a * gain)
+            i += 1
+            if i > gate_n and not amp_env.active:
+                break
+        return out

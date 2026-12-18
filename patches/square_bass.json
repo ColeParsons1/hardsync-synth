@@ -1,0 +1,10 @@
+{
+  "name": "Square Bass",
+  "osc1": {"wave": "square", "level": 0.6},
+  "osc2": {"wave": "saw", "level": 0.35, "octave": -1, "detune_cents": -4},
+  "filter": {"type": "lowpass", "cutoff": 260, "resonance": 1.6, "env_amount": 3.0, "keytrack": 0.2},
+  "amp_env": {"attack": 0.003, "decay": 0.18, "sustain": 0.6, "release": 0.08},
+  "filter_env": {"attack": 0.002, "decay": 0.16, "sustain": 0.0, "release": 0.1},
+  "gain": 0.9,
+  "sequence": {"bpm": 120, "notes": "A1:1/2 A1:1/2 A2:1/2 A1:1/2 C2:1/2 C2:1/2 G1:1/2 G1:1/2"}
+}

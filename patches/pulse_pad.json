@@ -1,0 +1,12 @@
+{
+  "name": "Pulse Pad",
+  "osc1": {"wave": "pulse", "pulse_width": 0.3, "level": 0.5},
+  "osc2": {"wave": "pulse", "pulse_width": 0.42, "level": 0.5, "detune_cents": 12},
+  "noise": 0.03,
+  "filter": {"type": "lowpass", "cutoff": 1400, "resonance": 0.8, "env_amount": 0.8, "keytrack": 0.0},
+  "amp_env": {"attack": 0.35, "decay": 0.6, "sustain": 0.7, "release": 0.9},
+  "filter_env": {"attack": 0.8, "decay": 1.0, "sustain": 0.4, "release": 0.9},
+  "lfo": {"rate": 4.0, "vibrato_cents": 4},
+  "gain": 0.45,
+  "sequence": {"bpm": 90, "notes": "A3+C4+E4:2 F3+A3+C4:2"}
+}

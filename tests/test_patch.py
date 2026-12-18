@@ -1,0 +1,54 @@
+import os
+import shutil
+import tempfile
+import unittest
+
+from hardsync.patch import DEFAULT_PATCH, PatchError, load_patch, normalize_patch, save_patch
+
+PATCH_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "patches")
+
+
+class PatchTests(unittest.TestCase):
+    def test_defaults_fill_missing_keys(self):
+        p = normalize_patch({"osc1": {"wave": "square"}})
+        self.assertEqual(p["osc1"]["wave"], "square")
+        self.assertEqual(p["osc1"]["level"], DEFAULT_PATCH["osc1"]["level"])
+        self.assertEqual(p["filter"], DEFAULT_PATCH["filter"])
+
+    def test_bundled_patches_load(self):
+        names = [f for f in os.listdir(PATCH_DIR)
+                 if f.endswith(".json") and not f.startswith(".")]
+        self.assertGreaterEqual(len(names), 4)
+        for name in names:
+            p = load_patch(os.path.join(PATCH_DIR, name))
+            self.assertIn("name", p)
+
+    def test_rejects_unknown_keys_and_bad_values(self):
+        for bad in ({"fliter": {}},
+                    {"osc1": {"wave": "noise"}},
+                    {"filter": {"type": "comb"}},
+                    {"filter": {"cutoff": 5}},
+                    {"amp_env": {"sustain": 2}},
+                    {"osc2": {"pulse_width": 0}},
+                    {"sequence": {"bpm": 100}}):
+            with self.assertRaises(PatchError, msg=repr(bad)):
+                normalize_patch(bad)
+
+    def test_save_load_round_trip(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            p = normalize_patch({"osc2": {"sync": True, "pitch_env": 12}})
+            path = os.path.join(tmp, "p.json")
+            save_patch(p, path)
+            self.assertEqual(load_patch(path), p)
+            with open(path, "w") as fh:
+                fh.write("{not json")
+            with self.assertRaises(PatchError):
+                load_patch(path)
+        finally:
+            shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    unittest.main()
