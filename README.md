@@ -1,0 +1,214 @@
+# HardSync
+
+**Offline software synthesizer: oscillators, filters, envelopes, WAV rendering.**
+
+HardSync is a small subtractive synthesizer written in pure Python (standard
+library only). You describe a sound as a JSON *patch* (two oscillators, noise,
+a resonant biquad filter, two ADSR envelopes, vibrato) plus a short note
+sequence, and HardSync renders it sample-by-sample to a 44.1 kHz, mono,
+16-bit WAV file. It is named after its party trick: **hard oscillator sync**,
+where the second oscillator is reset every time the first one completes a
+cycle, which gives the tearing, vocal lead sound of classic analog synths.
+
+It renders offline (not in real time), so the code favours clarity over speed:
+every stage is a readable class you can step through one sample at a time.
+
+## Features implemented
+
+- **Oscillators** (`hardsync/osc.py`): sine, saw, square, variable-width pulse
+  and triangle, driven by a phase accumulator. Saw/square/pulse use
+  **PolyBLEP** correction to cut aliasing; pass `antialias=False` for the
+  naive waveforms.
+- **Filters** (`hardsync/filter.py`): RBJ "Audio EQ Cookbook" biquads:
+  lowpass, highpass and constant-peak bandpass, in transposed direct form II,
+  plus a `magnitude(freq)` helper for inspecting the frequency response.
+- **Envelopes** (`hardsync/env.py`): sample-exact linear ADSR with click-free
+  release from any stage and smooth retriggering.
+- **Voice** (`hardsync/voice.py`): osc1 + osc2 (octave, detune, pitch-envelope
+  sweep) + seeded white noise -> biquad (cutoff modulated by the filter envelope
+  and keyboard tracking, updated every 16 samples) -> amplitude envelope.
+  Optional **hard sync** of osc2 to osc1 and LFO vibrato.
+- **Patches** (`hardsync/patch.py`): JSON patches with defaults for every key,
+  range checking, and loud errors for unknown keys (typos such as `"fliter"`).
+- **Rendering** (`hardsync/render.py`): note strings such as
+  `"A3:1/2 C4+E4:1 r:1/4"` (notes, chords, rests, fractional beats), additive
+  mixing so release tails overlap, peak normalisation to -1 dBFS, and 16-bit
+  PCM WAV output through the stdlib `wave` module.
+- **Demo** (`hardsync/demo.py`): a four-part mix (square bass, pulse pad, saw
+  lead, sync lead) that exercises every module.
+- **Deterministic**: the same patch and notes always produce byte-identical
+  WAV files (noise uses `random.Random(patch["seed"])`).
+- **Bundled patches** in `patches/`: `saw_lead`, `sync_lead`, `square_bass`,
+  `pulse_pad`, `pluck`.
+- A rendered sample, **`out.wav`** (about 3 s, 270 KB), is committed so you
+  can listen without running anything.
+
+## Requirements
+
+- Python 3.9 or newer (tested with 3.9.6)
+- No third-party packages
+
+## Usage
+
+All commands run from the repository root.
+
+### Render a patch
+
+```
+$ python3 -m hardsync render --patch patches/saw_lead.json --out out.wav
+patch: Saw Lead (patches/saw_lead.json)
+wrote out.wav: 3.07 s, 135226 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 1.2 s)
+```
+
+Each bundled patch carries its own short `sequence`. Override it with
+`--notes` and `--bpm`:
+
+```
+$ python3 -m hardsync render --patch patches/sync_lead.json --out sync.wav --notes "A4:1 E5:1" --bpm 100
+patch: Hard Sync Lead (patches/sync_lead.json)
+wrote sync.wav: 1.34 s, 59094 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 0.4 s)
+```
+
+### Render the demo mix
+
+```
+$ python3 -m hardsync --demo
+parts: Square Bass, Pulse Pad, Saw Lead, Hard Sync Lead
+wrote demo.wav: 2.85 s, 125685 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 5.5 s)
+```
+
+Use `--demo --out somewhere.wav` to choose the file name.
+
+### List bundled patches
+
+```
+$ python3 -m hardsync patches
+pluck.json         Highpass Pluck   osc1=triangle osc2=square   filter=highpass@220Hz
+pulse_pad.json     Pulse Pad        osc1=pulse    osc2=pulse    filter=lowpass@1400Hz
+saw_lead.json      Saw Lead         osc1=saw      osc2=saw      filter=lowpass@900Hz
+square_bass.json   Square Bass      osc1=square   osc2=saw      filter=lowpass@260Hz
+sync_lead.json     Hard Sync Lead   osc1=saw      osc2=saw      filter=lowpass@3200Hz  [sync]
+```
+
+### Listening
+
+Open `out.wav` in any audio player (`afplay out.wav` on macOS,
+`aplay out.wav` on Linux). To play it in a browser, serve the repo:
+
+```
+python3 -m http.server 8000
+```
+
+and open http://localhost:8000/out.wav.
+
+### Run the tests
+
+```
+$ python3 -m unittest discover -s tests -v
+...
+Ran 37 tests in 1.258s
+
+OK
+```
+
+The suite checks that the sine oscillator equals `math.sin`, naive
+saw/square/pulse shapes and duty cycles, every ADSR stage (attack ramp, decay
+to sustain, sustain hold, release, retrigger), that a lowpass biquad lowers the
+RMS of white noise and passes/blocks sines on the right side of the cutoff,
+highpass and bandpass responses, WAV header fields and duration, PCM clipping,
+patch validation, render determinism, and that hard sync locks the slave's
+period to the master.
+
+## Patch format
+
+Every key is optional; anything omitted takes the default from
+`hardsync/patch.py`.
+
+```json
+{
+  "name": "Saw Lead",
+  "osc1": {"wave": "saw", "level": 0.55},
+  "osc2": {"wave": "saw", "level": 0.45, "detune_cents": 9,
+           "octave": 0, "sync": false, "pitch_env": 0},
+  "noise": 0.0,
+  "filter": {"type": "lowpass", "cutoff": 900, "resonance": 2.2,
+             "env_amount": 2.6, "keytrack": 0.5},
+  "amp_env": {"attack": 0.006, "decay": 0.25, "sustain": 0.75, "release": 0.18},
+  "filter_env": {"attack": 0.004, "decay": 0.35, "sustain": 0.25, "release": 0.2},
+  "lfo": {"rate": 5.5, "vibrato_cents": 6},
+  "gain": 0.8,
+  "seed": 1,
+  "sequence": {"bpm": 132, "notes": "A3:1/2 C4:1/2 E4:1/2 A4:1/2"}
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `osc*.wave` | `sine`, `saw`, `square`, `pulse`, `triangle` |
+| `osc*.pulse_width` | duty cycle for `pulse`, between 0 and 1 |
+| `osc2.octave`, `osc2.detune_cents` | pitch offset of osc2 relative to osc1 |
+| `osc2.sync` | reset osc2 whenever osc1 wraps (hard sync) |
+| `osc2.pitch_env` | semitones of osc2 pitch sweep driven by the filter envelope |
+| `filter.type` | `lowpass`, `highpass`, `bandpass` |
+| `filter.resonance` | biquad Q (0.707 = flat Butterworth) |
+| `filter.env_amount` | octaves the filter envelope adds to the cutoff |
+| `filter.keytrack` | 1.0 = cutoff follows the note pitch exactly |
+| `lfo.vibrato_cents` | vibrato depth |
+| `sequence.notes` | `NOTE[+NOTE...]:BEATS` tokens, `r` for rests |
+
+## Library usage
+
+```python
+from hardsync.patch import normalize_patch
+from hardsync.render import render_sequence, normalize, write_wav
+
+patch = normalize_patch({
+    "osc1": {"wave": "saw", "level": 0.0},
+    "osc2": {"wave": "saw", "level": 0.9, "sync": True, "pitch_env": 24},
+    "filter": {"cutoff": 3000},
+})
+samples = render_sequence(patch, "E4:1/2 G4:1/2 A4:1", bpm=120)
+write_wav("sync.wav", normalize(samples))
+```
+
+Lower-level pieces work on their own too:
+
+```python
+from hardsync.osc import Oscillator
+from hardsync.filter import Biquad
+
+saw = Oscillator("saw", 44100).render(110.0, 44100)
+dark = Biquad("lowpass", 600.0, q=4.0).process(saw)
+```
+
+## Project layout
+
+```
+hardsync/
+  osc.py      oscillators + PolyBLEP
+  filter.py   RBJ biquads
+  env.py      ADSR
+  voice.py    subtractive voice with hard sync
+  patch.py    JSON patch format
+  render.py   note parsing, mixing, WAV output
+  demo.py     four-part demo mix
+  __main__.py CLI
+patches/      bundled JSON patches
+tests/        unittest suite
+out.wav       rendered sample of patches/saw_lead.json
+```
+
+## Roadmap
+
+- Polyphonic voice allocation with note stealing instead of one voice per note
+- Band-limited reset for the hard-sync discontinuity (currently only the
+  regular saw/pulse edges are PolyBLEP-corrected)
+- State-variable / ladder filter models with self-oscillation
+- Exponential envelope curves and per-stage curvature
+- More LFO destinations (pulse width, cutoff) and a mod matrix in the patch
+- MIDI file input for sequences
+- Stereo output with panning and a simple delay/reverb send
+
+## License
+
+Released under the MIT License. See [LICENSE](LICENSE).
