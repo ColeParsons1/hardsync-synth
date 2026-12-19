@@ -7,7 +7,7 @@ import unittest
 import wave
 
 from hardsync.patch import normalize_patch
-from hardsync.render import (normalize, note_to_freq, parse_notes,
+from hardsync.render import (normalize, note_to_freq, parse_events, parse_notes,
                              render_sequence, to_pcm16, write_wav)
 from hardsync.voice import Voice
 
@@ -29,6 +29,15 @@ class NoteTests(unittest.TestCase):
         self.assertEqual(len(ev[2][0]), 2)
         with self.assertRaises(ValueError):
             parse_notes("A4")
+
+    def test_parse_velocity_suffix(self):
+        ev = parse_events("A4:1/2@0.5 r:1 C4+E4:1@1 G4:1")
+        self.assertEqual([e[2] for e in ev], [0.5, 1.0, 1.0, 1.0])
+        self.assertEqual(ev[0][1], 0.5)
+        self.assertEqual(parse_notes("A4:1/2@0.5")[0][1], 0.5)
+        for bad in ("A4:1@", "A4:1@loud", "A4:1@1.5", "A4:1@-0.1", "A4:1@nan"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_events(bad)
 
 
 class WavTests(unittest.TestCase):
@@ -137,6 +146,14 @@ class SynthesisTests(unittest.TestCase):
                 render_sequence(p, "A3:1", bpm)
         with self.assertRaises(ValueError):
             render_sequence(p, "A3:1", 120, buf=[], offset=-0.5)
+
+    def test_note_velocity_scales_level(self):
+        p = normalize_patch({"amp_env": {"attack": 0.0, "sustain": 1.0,
+                                         "release": 0.001}})
+        loud = render_sequence(p, "A3:1", 240, sample_rate=8000)
+        soft = render_sequence(p, "A3:1@0.25", 240, sample_rate=8000)
+        for a, b in zip(loud, soft):
+            self.assertAlmostEqual(b, 0.25 * a, places=12)
 
     def test_hard_sync_locks_period_to_master(self):
         """With sync on, the slave's waveform repeats at the master's period."""

@@ -35,11 +35,31 @@ def note_to_freq(name, a4=440.0):
 def parse_notes(text):
     """Parse ``"A3:1/2 C4+E4:1 r:1/4"`` into ``[(freqs, beats), ...]``.
 
-    Each token is ``NOTE[+NOTE...]:BEATS``; ``r`` is a rest. Beats may be an
-    integer, decimal or fraction. A list of frequencies allows chords.
+    Each token is ``NOTE[+NOTE...]:BEATS[@VELOCITY]``; ``r`` is a rest. Beats
+    may be an integer, decimal or fraction. A list of frequencies allows
+    chords. Velocities are dropped here; see :func:`parse_events`.
+    """
+    return [(freqs, beats) for freqs, beats, _ in parse_events(text)]
+
+
+def parse_events(text):
+    """Like :func:`parse_notes` but return ``(freqs, beats, velocity)``.
+
+    An optional ``@VELOCITY`` suffix (0 to 1, default 1) scales that note's
+    level, e.g. ``"A3:1/2@0.5 A3:1/2"`` plays a soft then a full note.
     """
     events = []
     for token in text.split():
+        velocity = 1.0
+        if "@" in token:
+            token, vel = token.rsplit("@", 1)
+            try:
+                velocity = float(vel)
+            except ValueError:
+                raise ValueError("bad velocity %r in %r" % (vel, token + "@" + vel))
+            if not 0.0 <= velocity <= 1.0:  # also rejects nan
+                raise ValueError("velocity must be within [0, 1] in %r"
+                                 % (token + "@" + vel))
         if ":" not in token:
             raise ValueError("note token %r needs ':beats'" % token)
         pitch, beats = token.rsplit(":", 1)
@@ -53,7 +73,7 @@ def parse_notes(text):
             freqs = []
         else:
             freqs = [note_to_freq(n) for n in pitch.split("+")]
-        events.append((freqs, b))
+        events.append((freqs, b, velocity))
     return events
 
 
@@ -102,11 +122,11 @@ def render_sequence(patch, notes=None, bpm=None, sample_rate=SAMPLE_RATE,
     out = buf if buf is not None else []
     t = offset
     index = 0
-    for freqs, beats in parse_notes(notes):
+    for freqs, beats, note_vel in parse_events(notes):
         dur = beats * beat
         start = int(round(t * sample_rate))
         for f in freqs:
-            mix_into(out, voice.render_note(f, dur * legato, velocity,
+            mix_into(out, voice.render_note(f, dur * legato, velocity * note_vel,
                                             note_index=index), start)
             index += 1
         t += dur

@@ -107,7 +107,8 @@ dominate there.
 - **Patches** (`hardsync/patch.py`): JSON patches with defaults for every key,
   range checking, and loud errors for unknown keys (typos such as `"fliter"`).
 - **Rendering** (`hardsync/render.py`): note strings such as
-  `"A3:1/2 C4+E4:1 r:1/4"` (notes, chords, rests, fractional beats), additive
+  `"A3:1/2 C4+E4:1 r:1/4 G3:1@0.5"` (notes, chords, rests, fractional
+  beats, per-note velocity), additive
   mixing so release tails overlap, peak normalisation to -1 dBFS, and 16-bit
   PCM WAV output through the stdlib `wave` module.
 - **Demo** (`hardsync/demo.py`): a four-part mix (square bass, pulse pad, saw
@@ -145,6 +146,14 @@ Each bundled patch carries its own short `sequence`. Override it with
 $ python3 -m hardsync render --patch patches/sync_lead.json --out sync.wav --notes "A4:1 E5:1" --bpm 100
 patch: Hard Sync Lead (patches/sync_lead.json)
 wrote sync.wav: 1.34 s, 59094 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 0.4 s)
+```
+
+Append `@VELOCITY` (0 to 1) to a note to accent it:
+
+```
+$ python3 -m hardsync render --patch patches/square_bass.json --out accents.wav --notes "A1:1/2@1 A1:1/2@0.4 A2:1/2@0.7 A1:1/2@0.4"
+patch: Square Bass (patches/square_bass.json)
+wrote accents.wav: 1.05 s, 46525 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 0.3 s)
 ```
 
 ### Render the demo mix
@@ -257,7 +266,7 @@ Every key is optional; anything omitted takes the default from
 | `filter.keytrack` | 1.0 = cutoff follows the note pitch exactly |
 | `amp_env.curve`, `filter_env.curve` | stage shape: 0 = linear, > 0 fast-then-slow (exponential-style), < 0 slow start; range -20..20 |
 | `lfo.vibrato_cents` | vibrato depth |
-| `sequence.notes` | `NOTE[+NOTE...]:BEATS` tokens, `r` for rests |
+| `sequence.notes` | `NOTE[+NOTE...]:BEATS[@VELOCITY]` tokens, `r` for rests |
 
 Values are type-checked when a patch loads: numbers must be JSON numbers
 (not strings or booleans), `osc2.sync` must be `true`/`false`, `seed` is an
