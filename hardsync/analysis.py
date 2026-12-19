@@ -12,7 +12,7 @@ the wanted harmonics.
 
 import math
 
-from .osc import Oscillator
+from .osc import Oscillator, SyncedOscillator
 
 DEFAULT_WINDOW = 0.1  # seconds; bins are 1 / window = 10 Hz apart
 
@@ -75,3 +75,44 @@ def oscillator_alias_db(waveform, freq, sample_rate=44100, antialias=True,
     n = int(round(sample_rate * window))
     osc = Oscillator(waveform, sample_rate, pulse_width, antialias)
     return f, alias_ratio_db(osc.render(f, n), f, sample_rate)
+
+
+def render_sync(freq, ratio, n, waveform="saw", sample_rate=44100,
+                band_limited=True, pulse_width=0.5):
+    """Render ``n`` samples of a slave hard-synced to a master at ``freq``.
+
+    The slave runs at ``freq * ratio``. With ``band_limited`` the sync reset
+    is PolyBLEP-corrected (:class:`~hardsync.osc.SyncedOscillator`);
+    otherwise the slave is a plain PolyBLEP oscillator whose phase is simply
+    reset, so only its own edges are smoothed.
+    """
+    master = Oscillator("saw", sample_rate)
+    f2 = freq * ratio
+    dt1 = freq / float(sample_rate)
+    out = []
+    if band_limited:
+        slave = SyncedOscillator(waveform, sample_rate, pulse_width)
+        for _ in range(n):
+            master.step(freq)
+            out.append(slave.step(f2, master.phase / dt1 if master.wrapped else None))
+    else:
+        slave = Oscillator(waveform, sample_rate, pulse_width)
+        for _ in range(n):
+            master.step(freq)
+            out.append(slave.step(f2))
+            if master.wrapped:
+                slave.reset(master.phase * ratio)
+    return out
+
+
+def sync_alias_db(freq, ratio, waveform="saw", sample_rate=44100,
+                  band_limited=True, window=DEFAULT_WINDOW):
+    """Aliasing (dB) of a hard-synced slave; returns ``(snapped_freq, db)``.
+
+    A synced slave repeats at the master's period, so its wanted partials
+    are the master's harmonics and the bin-exact method applies unchanged.
+    """
+    f = snap_frequency(freq, sample_rate, window)
+    n = int(round(sample_rate * window))
+    samples = render_sync(f, ratio, n, waveform, sample_rate, band_limited)
+    return f, alias_ratio_db(samples, f, sample_rate)

@@ -76,6 +76,15 @@ Measured alias-to-signal ratios (44.1 kHz):
 `tests/test_analysis.py` fails if PolyBLEP stops beating the naive
 waveforms by at least 14 dB or the saw/square floors rise.
 
+Hard-sync resets are band-limited as well (`SyncedOscillator`): every jump
+inside a sample interval, including the reset itself, gets a PolyBLEP
+residual scaled by its real height. Measured on a synced saw (ratio 1.5),
+plain reset vs band-limited: aliasing -30.1 -> -32.1 dB at 440 Hz and
+-26.8 -> -30.1 dB at 880 Hz; total error against the exact Fourier series
+of the synced waveform drops 1.7-3.1 dB (`tests/test_sync.py`). At 110 Hz
+the alias figure is unchanged within 0.6 dB, since the slave's own edges
+dominate there.
+
 ## Features implemented
 
 - **Oscillators** (`hardsync/osc.py`): sine, saw, square, variable-width pulse
@@ -90,7 +99,8 @@ waveforms by at least 14 dB or the saw/square floors rise.
 - **Voice** (`hardsync/voice.py`): osc1 + osc2 (octave, detune, pitch-envelope
   sweep) + seeded white noise -> biquad (cutoff modulated by the filter envelope
   and keyboard tracking, updated every 16 samples) -> amplitude envelope.
-  Optional **hard sync** of osc2 to osc1 and LFO vibrato.
+  Optional **hard sync** of osc2 to osc1, with the reset jump
+  PolyBLEP-corrected at its sub-sample position, and LFO vibrato.
 - **Patches** (`hardsync/patch.py`): JSON patches with defaults for every key,
   range checking, and loud errors for unknown keys (typos such as `"fliter"`).
 - **Rendering** (`hardsync/render.py`): note strings such as
@@ -299,9 +309,6 @@ out.wav       rendered sample of patches/saw_lead.json
 Future work is dominated by tightening the numerical verification, not by
 new synth features:
 
-- **Band-limited reset for the hard-sync discontinuity** (currently only
-  the regular saw/pulse edges are PolyBLEP-corrected), accepted only
-  when the aliasing-floor test shows the improvement.
 - **Envelope curvature** (exponential stages, per-stage shapes), each
   curve verified against its analytic integral, not just endpoints.
 - Polyphonic voice allocation with note stealing instead of one voice per

@@ -19,7 +19,7 @@ import random
 
 from .env import ADSR
 from .filter import Biquad
-from .osc import Oscillator
+from .osc import Oscillator, SyncedOscillator
 
 CONTROL_PERIOD = 16  # samples between filter coefficient updates
 MIDDLE_C = 261.6255653005986
@@ -57,7 +57,10 @@ class Voice(object):
         sr = self.sample_rate
         o1p, o2p, fp = p["osc1"], p["osc2"], p["filter"]
         osc1 = Oscillator(o1p["wave"], sr, o1p["pulse_width"])
-        osc2 = Oscillator(o2p["wave"], sr, o2p["pulse_width"])
+        sync = bool(o2p["sync"])
+        # A synced slave band-limits its reset jumps as well as its own edges.
+        osc2 = (SyncedOscillator if sync else Oscillator)(
+            o2p["wave"], sr, o2p["pulse_width"])
         ae = p["amp_env"]
         fe = p["filter_env"]
         amp_env = ADSR(ae["attack"], ae["decay"], ae["sustain"], ae["release"], sr)
@@ -66,7 +69,7 @@ class Voice(object):
         rng = random.Random(noise_seed(p["seed"], note_index))
 
         l1, l2, noise = o1p["level"], o2p["level"], p["noise"]
-        sync = bool(o2p["sync"])
+        inv_sr = 1.0 / sr
         ratio2 = 2.0 ** (o2p["octave"] + o2p["detune_cents"] / 1200.0)
         pitch_env = o2p["pitch_env"]
         base_cut = fp["cutoff"] * 2.0 ** (fp["keytrack"] * math.log(freq / MIDDLE_C, 2))
@@ -103,11 +106,15 @@ class Voice(object):
             if pitch_env:
                 f2 *= 2.0 ** (pitch_env * fenv / 12.0)
             s = l1 * osc1.step(f1)
-            if sync and osc1.wrapped:
-                # Align the slave to where the master is now, so the reset
-                # happens at the sub-sample instant the master wrapped.
-                osc2.reset(osc1.phase * f2 / f1)
-            if l2:
+            if sync:
+                # The master wrapped osc1.phase / dt1 samples before the next
+                # sample; the slave resets at that sub-sample instant (after
+                # producing this sample) and band-limits the jump.
+                at = osc1.phase / (f1 * inv_sr) if osc1.wrapped else None
+                v2 = osc2.step(f2, at)
+                if l2:
+                    s += l2 * v2
+            elif l2:
                 s += l2 * osc2.step(f2)
             if noise:
                 s += noise * (2.0 * rng.random() - 1.0)
