@@ -25,9 +25,10 @@ class DemoTests(unittest.TestCase):
 
     def test_mix_is_normalised_and_long_enough(self):
         self.assertAlmostEqual(peak(self.samples), 0.89, places=9)
-        # The longest part is 4 beats at 120 bpm = 2 s, plus release tails.
-        self.assertGreaterEqual(len(self.samples), 2 * 8000)
-        self.assertLess(len(self.samples), 4 * 8000)
+        # The longest part is 4 beats at 120 bpm = 2 s; the sync lead starts
+        # at 1 s and its echo rings out for several more seconds.
+        self.assertGreaterEqual(len(self.samples), 4 * 8000)
+        self.assertLess(len(self.samples), 8 * 8000)
 
     def test_demo_is_deterministic(self):
         again, _ = render_demo(sample_rate=8000)

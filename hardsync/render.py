@@ -119,8 +119,14 @@ def render_sequence(patch, notes=None, bpm=None, sample_rate=SAMPLE_RATE,
         raise ValueError("offset must be >= 0 seconds")
     beat = 60.0 / bpm
     voice = Voice(patch, sample_rate)
-    out = buf if buf is not None else []
-    t = offset
+    delay = patch.get("delay") or {}
+    wet = delay.get("mix", 0.0) > 0.0
+    if wet:
+        # Render this part on its own so the echoes apply only to it.
+        target, out, t = buf, [], 0.0
+    else:
+        out = buf if buf is not None else []
+        t = offset
     index = 0
     for freqs, beats, note_vel in parse_events(notes):
         dur = beats * beat
@@ -133,7 +139,35 @@ def render_sequence(patch, notes=None, bpm=None, sample_rate=SAMPLE_RATE,
     end = int(round(t * sample_rate))
     if len(out) < end:
         out.extend([0.0] * (end - len(out)))
+    if wet:
+        out = apply_delay(out, sample_rate, delay["time"], delay["feedback"],
+                          delay["mix"])
+        start = int(round(offset * sample_rate))
+        if target is not None:
+            return mix_into(target, out, start)
+        if start:
+            out = [0.0] * start + out
     return out
+
+
+def apply_delay(samples, sample_rate, time, feedback, mix, floor_db=-60.0):
+    """Feedback echo: ``y = x + mix * w`` with ``w[n] = x[n-d] + feedback * w[n-d]``.
+
+    ``d`` is ``time`` seconds rounded to samples. The output is extended
+    until the echoes have decayed by ``floor_db`` (at most 10 s of tail),
+    so the last repeat is not cut off.
+    """
+    d = max(1, int(round(time * sample_rate)))
+    repeats = 1
+    if feedback > 0.0:
+        repeats = 1 + int(math.ceil((floor_db / 20.0) * math.log(10.0)
+                                    / math.log(feedback)))
+    tail = min(d * repeats, int(10 * sample_rate))
+    x = list(samples) + [0.0] * tail
+    w = [0.0] * len(x)
+    for n in range(d, len(x)):
+        w[n] = x[n - d] + feedback * w[n - d]
+    return [a + mix * b for a, b in zip(x, w)]
 
 
 def peak(samples):

@@ -26,6 +26,7 @@ DEFAULT_PATCH = {
     "filter_env": {"attack": 0.005, "decay": 0.2, "sustain": 0.0,
                    "release": 0.2, "curve": 0.0},
     "lfo": {"rate": 5.0, "vibrato_cents": 0.0},
+    "delay": {"time": 0.25, "feedback": 0.35, "mix": 0.0},
     "gain": 0.8,
     "seed": 1,
     "sequence": None,
@@ -45,6 +46,9 @@ _NUMERIC_RANGES = {
     ("filter_env", "curve"): (-20.0, 20.0),
     ("lfo", "rate"): (0.0, 50.0),
     ("lfo", "vibrato_cents"): (0.0, 1200.0),
+    ("delay", "time"): (0.001, 2.0),
+    ("delay", "feedback"): (0.0, 0.95),
+    ("delay", "mix"): (0.0, 1.0),
 }
 
 

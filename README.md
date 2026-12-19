@@ -51,12 +51,13 @@ Ran 37 tests in 1.069s   OK
 
 render performance (measured, best of 3):
   single voice : 3.07 s of audio rendered in 0.62 s (~5.0x audio/compute)
-  4-part demo  : 2.85 s of audio rendered in 3.33 s (~0.86x audio/compute)
+  4-part demo  : 2.85 s of audio rendered in 3.33 s (~0.86x audio/compute,
+                 measured before the sync lead's echo tail was added)
 ```
 
 Scale it must handle, and does: 44.1 kHz rendering of full note
 sequences with chords, rests and overlapping release tails (the bundled
-patches render 1.3–3.1 s melodies; the four-voice demo mix is 2.85 s).
+patches render 1.3–3.1 s melodies; the four-voice demo mix is 5.55 s including the sync lead's echo tail).
 Time-domain filter behaviour is pinned down too: each biquad's impulse and
 step responses match the closed form derived from its poles (partial
 fractions) to 1e-9, and the DFT of the rendered impulse response matches
@@ -111,6 +112,9 @@ dominate there.
   beats, per-note velocity), additive
   mixing so release tails overlap, peak normalisation to -1 dBFS, and 16-bit
   PCM WAV output through the stdlib `wave` module.
+- **Delay** (`render.apply_delay`): an optional per-patch feedback echo
+  (`"delay": {"time": 0.375, "feedback": 0.4, "mix": 0.3}` on `sync_lead`)
+  whose tail runs until the repeats fall 60 dB.
 - **Demo** (`hardsync/demo.py`): a four-part mix (square bass, pulse pad, saw
   lead, sync lead) that exercises every module.
 - **Deterministic**: the same patch and notes always produce byte-identical
@@ -170,7 +174,7 @@ wrote accents.wav: 1.05 s, 46525 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS 
 ```
 $ python3 -m hardsync --demo
 parts: Square Bass, Pulse Pad, Saw Lead, Hard Sync Lead
-wrote demo.wav: 2.85 s, 125685 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 5.5 s)
+wrote demo.wav: 5.55 s, 244759 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 3.9 s)
 ```
 
 Use `--demo --out somewhere.wav` to choose the file name.
@@ -256,6 +260,7 @@ Every key is optional; anything omitted takes the default from
   "amp_env": {"attack": 0.006, "decay": 0.25, "sustain": 0.75, "release": 0.18},
   "filter_env": {"attack": 0.004, "decay": 0.35, "sustain": 0.25, "release": 0.2},
   "lfo": {"rate": 5.5, "vibrato_cents": 6},
+  "delay": {"time": 0.25, "feedback": 0.35, "mix": 0.0},
   "gain": 0.8,
   "seed": 1,
   "sequence": {"bpm": 132, "notes": "A3:1/2 C4:1/2 E4:1/2 A4:1/2"}
@@ -275,6 +280,7 @@ Every key is optional; anything omitted takes the default from
 | `filter.keytrack` | 1.0 = cutoff follows the note pitch exactly |
 | `amp_env.curve`, `filter_env.curve` | stage shape: 0 = linear, > 0 fast-then-slow (exponential-style), < 0 slow start; range -20..20 |
 | `lfo.vibrato_cents` | vibrato depth |
+| `delay.time`, `delay.feedback`, `delay.mix` | feedback echo on the patch's part: seconds (0.001-2), repeat gain (0-0.95), wet level (0 = off, the default) |
 | `sequence.notes` | `NOTE[+NOTE...]:BEATS[@VELOCITY]` tokens, `r` for rests |
 
 Values are type-checked when a patch loads: numbers must be JSON numbers
