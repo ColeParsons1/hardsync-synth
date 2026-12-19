@@ -48,7 +48,7 @@ def cmd_render(args):
     t0 = time.time()
     try:
         samples = render_sequence(patch, args.notes, args.bpm, args.rate,
-                                  legato=args.legato)
+                                  legato=args.legato, a4=args.a4)
     except ValueError as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 2
@@ -145,6 +145,8 @@ def build_parser():
     r.add_argument("--notes", default=None,
                    help='override notes, e.g. "A3:1/2 C4+E4:1 r:1/4"')
     r.add_argument("--bpm", type=float, default=None, help="override tempo")
+    r.add_argument("--a4", type=float, default=440.0,
+                   help="tuning reference for A4 in Hz, 400-480 (default 440)")
     r.add_argument("--legato", type=float, default=0.9,
                    help="fraction of each step the gate is held, (0, 1] (default 0.9)")
     r.add_argument("--peak-db", type=float, default=-1.0,

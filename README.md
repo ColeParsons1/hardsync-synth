@@ -47,7 +47,7 @@ Python 3.9):
 
 ```
 $ python3 -m unittest discover -s tests
-Ran 102 tests in 10.1s   OK
+Ran 104 tests in 11.5s   OK
 
 render performance (measured, best of 3):
   single voice : 3.07 s of audio rendered in 0.62 s (~5.0x audio/compute)
@@ -164,6 +164,14 @@ patch: Saw Lead (patches/saw_lead.json)
 wrote stac.wav: 2.95 s, 130295 samples @ 44100 Hz mono 16-bit, peak -6.0 dBFS (rendered in 0.8 s)
 ```
 
+`--a4` retunes everything to a different reference pitch (400-480 Hz):
+
+```
+$ python3 -m hardsync render --patch patches/glass_bell.json --a4 432 --out bell432.wav
+patch: Glass Bell (patches/glass_bell.json)
+wrote bell432.wav: 4.28 s, 188748 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 1.4 s)
+```
+
 Append `@VELOCITY` (0 to 1) to a note to accent it:
 
 ```
@@ -258,7 +266,7 @@ and open http://localhost:8000/out.wav.
 ```
 $ python3 -m unittest discover -s tests -v
 ...
-Ran 102 tests in 10.1s
+Ran 104 tests in 11.5s
 
 OK
 ```

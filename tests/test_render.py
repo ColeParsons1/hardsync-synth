@@ -156,6 +156,21 @@ class SynthesisTests(unittest.TestCase):
         for a, b in zip(loud, soft):
             self.assertAlmostEqual(b, 0.25 * a, places=12)
 
+    def test_a4_tuning_reference(self):
+        self.assertAlmostEqual(parse_events("A4:1", a4=432.0)[0][0][0], 432.0)
+        self.assertAlmostEqual(parse_events("A3:1", a4=415.0)[0][0][0], 207.5)
+        # A sine at 432 Hz with sync-free defaults completes 432 cycles/s:
+        # count upward zero crossings over one second.
+        p = normalize_patch({"osc1": {"wave": "sine"}, "filter": {"cutoff": 20000},
+                             "amp_env": {"attack": 0.0, "sustain": 1.0}})
+        out = render_sequence(p, "A4:2", 120, sample_rate=8000, legato=1.0, a4=432.0)
+        seg = out[100:8100]
+        ups = sum(1 for a, b in zip(seg, seg[1:]) if a < 0.0 <= b)
+        self.assertIn(ups, (431, 432, 433))
+        for bad in (300.0, 500.0, float("nan"), "440"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                render_sequence(p, "A4:1", 120, a4=bad)
+
     def test_hard_sync_locks_period_to_master(self):
         """With sync on, the slave's waveform repeats at the master's period."""
         p = normalize_patch({

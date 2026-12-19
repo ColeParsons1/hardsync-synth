@@ -12,6 +12,8 @@ SAMPLE_RATE = 44100
 NOTE_OFFSETS = {"C": -9, "D": -7, "E": -5, "F": -4, "G": -2, "A": 0, "B": 2}
 _NOTE_RE = re.compile(r"^([A-Ga-g])([#b]?)(-?\d)$")
 
+MIN_A4 = 400.0
+MAX_A4 = 480.0
 MIN_BPM = 1.0
 MAX_BPM = 1000.0
 
@@ -42,7 +44,7 @@ def parse_notes(text):
     return [(freqs, beats) for freqs, beats, _ in parse_events(text)]
 
 
-def parse_events(text):
+def parse_events(text, a4=440.0):
     """Like :func:`parse_notes` but return ``(freqs, beats, velocity)``.
 
     An optional ``@VELOCITY`` suffix (0 to 1, default 1) scales that note's
@@ -72,7 +74,7 @@ def parse_events(text):
         if pitch.lower() == "r":
             freqs = []
         else:
-            freqs = [note_to_freq(n) for n in pitch.split("+")]
+            freqs = [note_to_freq(n, a4) for n in pitch.split("+")]
         events.append((freqs, b, velocity))
     return events
 
@@ -102,13 +104,17 @@ def mix_into(buf, samples, start):
 
 
 def render_sequence(patch, notes=None, bpm=None, sample_rate=SAMPLE_RATE,
-                    legato=0.9, velocity=1.0, buf=None, offset=0.0):
+                    legato=0.9, velocity=1.0, buf=None, offset=0.0, a4=440.0):
     """Render a note string with ``patch`` and return float samples.
 
     ``legato`` is the fraction of each step the gate is held. Notes are mixed
     additively so release tails overlap the next note. When ``buf`` is given
-    the result is mixed into it starting ``offset`` seconds in.
+    the result is mixed into it starting ``offset`` seconds in. ``a4`` is
+    the tuning reference in Hz.
     """
+    if isinstance(a4, bool) or not isinstance(a4, (int, float)) \
+            or not MIN_A4 <= a4 <= MAX_A4:
+        raise ValueError("a4 must be within [%g, %g] Hz" % (MIN_A4, MAX_A4))
     seq = patch.get("sequence") or {}
     if notes is None:
         notes = seq.get("notes", DEFAULT_NOTES)
@@ -128,7 +134,7 @@ def render_sequence(patch, notes=None, bpm=None, sample_rate=SAMPLE_RATE,
         out = buf if buf is not None else []
         t = offset
     index = 0
-    for freqs, beats, note_vel in parse_events(notes):
+    for freqs, beats, note_vel in parse_events(notes, a4):
         dur = beats * beat
         start = int(round(t * sample_rate))
         for f in freqs:

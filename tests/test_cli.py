@@ -161,6 +161,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("unknown patch key 'fliter'", err)
 
+    def test_bad_a4_is_a_clean_error(self):
+        code, _, err = run_cli(["render", "--patch", PLUCK, "--a4", "1000",
+                                "--out", self.path("a.wav")])
+        self.assertEqual(code, 2)
+        self.assertIn("error: a4 must be", err)
+
     def test_patches_lists_bundled_patches(self):
         code, stdout, _ = run_cli(["patches"])
         self.assertEqual(code, 0)
