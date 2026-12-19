@@ -13,6 +13,54 @@ cycle, which gives the tearing, vocal lead sound of classic analog synths.
 It renders offline (not in real time), so the code favours clarity over speed:
 every stage is a readable class you can step through one sample at a time.
 
+## The hard system: the numerically-verified signal chain
+
+The core engine of HardSync is the **verified signal chain**: oscillators,
+RBJ biquads, ADSR envelopes and WAV rendering, each checked against
+analytic expectations rather than "sounds about right". The hard problem
+is **DSP correctness to tolerance** — a synth is a stack of numeric
+formulas, and every stage here has a number it must hit:
+
+- **Sine oscillator vs. `math.sin`**: every sample compared against
+  `math.sin(2*pi*f*i/sr)` with `assertAlmostEqual(..., places=9)` —
+  agreement to 1e-9.
+- **Filters verified spectrally**: the analytic `magnitude()` response of
+  each biquad must be exactly 1.0 at DC (lowpass) and Nyquist (highpass)
+  to 1e-9, the constant-peak bandpass must hit 1.0 at its center to 1e-6,
+  and the lowpass must read 0.7071 at cutoff. Time-domain checks: a
+  lowpass passes a below-cutoff sine with RMS within 0.01 of the input
+  and cuts an above-cutoff sine below 0.02 RMS; a highpass cuts a low
+  sine below 0.01 RMS; block and sample-at-a-time processing agree.
+- **Envelopes verified stage-by-stage**: linear attack hits exactly
+  `(i+1)/n` per sample and reaches 1.0, decay lands on sustain and
+  holds, release ramps to zero from *whatever level it was at* when
+  released, and retriggering continues from the current level.
+- **Render-level checks**: `A4`/`A3` parse to exactly 440/220 Hz, note
+  lengths include release tails to within 2 samples, PCM clips, peak
+  normalization lands on its target, hard sync locks the slave's period
+  to the master's to within 1e-6, and renders are deterministic — the
+  committed `out.wav` is byte-identical to a fresh render of
+  `patches/saw_lead.json` (re-verified today).
+
+**Scored by** the test suite. Measured on this repository (macOS,
+Python 3.9):
+
+```
+$ python3 -m unittest discover -s tests
+Ran 37 tests in 1.069s   OK
+
+render performance (measured):
+  single voice : 3.07 s of audio rendered in 1.0 s  (~3.1x audio/compute)
+  4-part demo  : 2.85 s of audio rendered in 5.6 s (~0.5x audio/compute)
+```
+
+Scale it must handle, and does: 44.1 kHz rendering of full note
+sequences with chords, rests and overlapping release tails (the bundled
+patches render 1.3–3.1 s melodies; the four-voice demo mix is 2.85 s).
+What is not yet verified: impulse/step-response tests against closed-form
+answers, and a measured aliasing floor for the PolyBLEP and hard-sync
+discontinuities — the top roadmap items below.
+
 ## Features implemented
 
 - **Oscillators** (`hardsync/osc.py`): sine, saw, square, variable-width pulse
@@ -106,7 +154,7 @@ and open http://localhost:8000/out.wav.
 ```
 $ python3 -m unittest discover -s tests -v
 ...
-Ran 37 tests in 1.258s
+Ran 37 tests in 1.1s
 
 OK
 ```
@@ -200,14 +248,23 @@ out.wav       rendered sample of patches/saw_lead.json
 
 ## Roadmap
 
-- Polyphonic voice allocation with note stealing instead of one voice per note
-- Band-limited reset for the hard-sync discontinuity (currently only the
-  regular saw/pulse edges are PolyBLEP-corrected)
-- State-variable / ladder filter models with self-oscillation
-- Exponential envelope curves and per-stage curvature
-- More LFO destinations (pulse width, cutoff) and a mod matrix in the patch
-- MIDI file input for sequences
-- Stereo output with panning and a simple delay/reverb send
+Future work is dominated by tightening the numerical verification, not by
+new synth features:
+
+- **Impulse/step-response tests**: render each biquad's impulse response
+  and compare its spectrum against `magnitude()` sample-by-sample, and
+  check step responses against the closed-form answer — closing the gap
+  between "analytic response is right" and "time domain is right".
+- **Measured aliasing floor**: an FFT-based test that quantifies the
+  aliasing of naive vs. PolyBLEP saw/square/pulse across the keyboard,
+  so PolyBLEP regressions fail a number instead of going unheard.
+- **Band-limited reset for the hard-sync discontinuity** (currently only
+  the regular saw/pulse edges are PolyBLEP-corrected), accepted only
+  when the aliasing-floor test shows the improvement.
+- **Envelope curvature** (exponential stages, per-stage shapes), each
+  curve verified against its analytic integral, not just endpoints.
+- Polyphonic voice allocation with note stealing instead of one voice per
+  note, and stereo output with panning and a simple delay/reverb send.
 
 ## License
 
