@@ -24,7 +24,7 @@ class DemoTests(unittest.TestCase):
                                       "Hard Sync Lead"])
 
     def test_mix_is_normalised_and_long_enough(self):
-        self.assertAlmostEqual(peak(self.samples), 0.89, places=9)
+        self.assertAlmostEqual(peak(self.samples), 10 ** (-1 / 20.0), places=9)
         # The longest part is 4 beats at 120 bpm = 2 s; the sync lead starts
         # at 1 s and its echo rings out for several more seconds.
         self.assertGreaterEqual(len(self.samples), 4 * 8000)

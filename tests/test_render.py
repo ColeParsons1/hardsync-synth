@@ -70,7 +70,8 @@ class WavTests(unittest.TestCase):
 
     def test_normalize_peak(self):
         out = normalize([0.1, -0.5, 0.25])
-        self.assertAlmostEqual(max(abs(x) for x in out), 0.89)
+        self.assertAlmostEqual(max(abs(x) for x in out), 10 ** (-1 / 20.0))
+        self.assertAlmostEqual(max(abs(x) for x in normalize(out, 0.5)), 0.5)
 
 
 class SynthesisTests(unittest.TestCase):
@@ -178,6 +179,26 @@ class SynthesisTests(unittest.TestCase):
         a = u[2000:2000 + period]
         b = u[2000 + period:2000 + 2 * period]
         self.assertGreater(max(abs(x - y) for x, y in zip(a, b)), 0.1)
+
+
+
+class CommittedSampleTests(unittest.TestCase):
+    def test_out_wav_matches_a_fresh_render(self):
+        """The committed out.wav is exactly what the README command makes."""
+        import contextlib
+        import io
+        from hardsync.__main__ import main
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        tmp = tempfile.mkdtemp()
+        try:
+            fresh = os.path.join(tmp, "out.wav")
+            with contextlib.redirect_stdout(io.StringIO()):
+                main(["render", "--patch", os.path.join(root, "patches", "saw_lead.json"),
+                      "--out", fresh])
+            with open(fresh, "rb") as a, open(os.path.join(root, "out.wav"), "rb") as b:
+                self.assertEqual(a.read(), b.read())
+        finally:
+            shutil.rmtree(tmp)
 
 
 if __name__ == "__main__":

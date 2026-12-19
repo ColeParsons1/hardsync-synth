@@ -174,8 +174,11 @@ def peak(samples):
     return max((abs(s) for s in samples), default=0.0)
 
 
-def normalize(samples, target=0.89):
-    """Scale so the absolute peak equals ``target`` (about -1 dBFS)."""
+PEAK_TARGET = 10.0 ** (-1.0 / 20.0)  # exactly -1 dBFS
+
+
+def normalize(samples, target=PEAK_TARGET):
+    """Scale so the absolute peak equals ``target`` (default -1 dBFS)."""
     pk = peak(samples)
     if pk == 0.0:
         return list(samples)
