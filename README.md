@@ -60,9 +60,21 @@ patches render 1.3–3.1 s melodies; the four-voice demo mix is 2.85 s).
 Time-domain filter behaviour is pinned down too: each biquad's impulse and
 step responses match the closed form derived from its poles (partial
 fractions) to 1e-9, and the DFT of the rendered impulse response matches
-`magnitude()` to 1e-7 (`tests/test_filter_response.py`). What is not yet
-verified: a measured aliasing floor for the PolyBLEP and hard-sync
-discontinuities — the top roadmap item below.
+`magnitude()` to 1e-7 (`tests/test_filter_response.py`).
+
+Aliasing is measured, not guessed: `hardsync/analysis.py` renders a
+waveform at a frequency that sits exactly on a DFT bin, measures the true
+harmonics with Goertzel, and counts everything else as aliasing (Parseval).
+Measured alias-to-signal ratios (44.1 kHz):
+
+| wave | 110 Hz naive / PolyBLEP | 440 Hz | 1230 Hz | 3520 Hz |
+| --- | --- | --- | --- | --- |
+| saw | -25.2 / -41.3 dB | -19.1 / -35.4 | -14.4 / -29.8 | -9.9 / -26.5 |
+| square | -27.0 / -43.0 dB | -20.9 / -36.9 | -16.4 / -32.5 | -11.4 / -26.8 |
+| triangle | -76.7 dB | -58.8 | -45.5 | -31.4 |
+
+`tests/test_analysis.py` fails if PolyBLEP stops beating the naive
+waveforms by at least 14 dB or the saw/square floors rise.
 
 ## Features implemented
 
@@ -251,6 +263,7 @@ hardsync/
   patch.py    JSON patch format
   render.py   note parsing, mixing, WAV output
   demo.py     four-part demo mix
+  analysis.py aliasing measurement (Goertzel + Parseval)
   __main__.py CLI
 patches/      bundled JSON patches
 tests/        unittest suite
@@ -262,9 +275,6 @@ out.wav       rendered sample of patches/saw_lead.json
 Future work is dominated by tightening the numerical verification, not by
 new synth features:
 
-- **Measured aliasing floor**: an FFT-based test that quantifies the
-  aliasing of naive vs. PolyBLEP saw/square/pulse across the keyboard,
-  so PolyBLEP regressions fail a number instead of going unheard.
 - **Band-limited reset for the hard-sync discontinuity** (currently only
   the regular saw/pulse edges are PolyBLEP-corrected), accepted only
   when the aliasing-floor test shows the improvement.

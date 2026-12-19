@@ -8,6 +8,7 @@ Modules:
     patch   -- JSON patch loading/validation
     render  -- note sequences and 16-bit WAV output
     demo    -- multi-part demo mix
+    analysis -- aliasing measurement
 """
 
 __version__ = "0.1.0"
