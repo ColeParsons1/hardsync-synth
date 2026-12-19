@@ -161,5 +161,48 @@ class CurveTests(unittest.TestCase):
             ADSR(curve=50.0)
 
 
+
+class FastRenderTests(unittest.TestCase):
+    """ADSR.render builds stages as lists; it must equal stepping next()."""
+
+    @staticmethod
+    def stepped(env, gate, total):
+        env.gate_on()
+        out = []
+        for i in range(total):
+            if i == gate:
+                env.gate_off()
+            out.append(env.next())
+        return out
+
+    def test_matches_next_for_every_stage_boundary(self):
+        import itertools
+        for a, d, s, r, k in itertools.product((0, 0.003, 0.01), (0, 0.02),
+                                               (0.0, 0.5, 1.0), (0.001, 0.01),
+                                               (0.0, 4.0)):
+            for gate in (0, 1, 2, 5, 13, 30, 40):
+                for total in (0, 1, 10, 35, 80):
+                    fast = ADSR(a, d, s, r, 1000, k)
+                    slow = ADSR(a, d, s, r, 1000, k)
+                    x = fast.render(gate, total)
+                    y = self.stepped(slow, gate, total)
+                    case = (a, d, s, r, k, gate, total)
+                    self.assertEqual(len(x), len(y), case)
+                    for p, q in zip(x, y):
+                        self.assertAlmostEqual(p, q, places=12, msg=case)
+                    # The generator is left in the same state, too.
+                    self.assertEqual((fast.stage, fast._i), (slow.stage, slow._i), case)
+                    self.assertAlmostEqual(fast.level, slow.level, places=12)
+                    self.assertAlmostEqual(fast.next(), slow.next(), places=12)
+
+    def test_render_from_active_state_retriggers(self):
+        env = ADSR(0.01, 0.02, 0.5, 0.03, 1000)
+        env.gate_on()
+        for _ in range(5):
+            env.next()
+        levels = env.render(10, 20)
+        self.assertGreater(levels[0], 0.5)  # resumed mid-attack, not from 0
+
+
 if __name__ == "__main__":
     unittest.main()
