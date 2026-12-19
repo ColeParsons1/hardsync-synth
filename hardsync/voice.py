@@ -30,8 +30,11 @@ class Voice(object):
         self.patch = patch
         self.sample_rate = sample_rate
 
-    def render_note(self, freq, duration, velocity=1.0, max_release=4.0):
+    def render_note(self, freq, duration, velocity=1.0, max_release=None):
         """Render one note: ``duration`` seconds of gate plus its release tail.
+
+        The tail runs until the amp envelope's release finishes. Passing
+        ``max_release`` (seconds) truncates it earlier, which can click.
 
         Returns a list of float samples. Rendering is fully deterministic for
         a given patch (noise uses ``random.Random(patch['seed'])``).
@@ -60,7 +63,12 @@ class Voice(object):
         two_pi_lfo = 2.0 * math.pi * lfo_rate / sr
 
         gate_n = max(1, int(round(duration * sr)))
-        limit = gate_n + int(max_release * sr)
+        if max_release is None:
+            # Release always starts from the gate-off sample and lasts exactly
+            # release_n samples, so this bound is never hit early.
+            limit = gate_n + amp_env.release_n + 1
+        else:
+            limit = gate_n + int(max_release * sr)
         amp_env.gate_on()
         flt_env.gate_on()
         out = []

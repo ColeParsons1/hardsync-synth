@@ -94,6 +94,16 @@ class SynthesisTests(unittest.TestCase):
         self.assertAlmostEqual(len(samples), int(0.15 * 44100), delta=2)
         self.assertLess(abs(samples[-1]), 0.05)
 
+    def test_long_release_tail_is_not_truncated(self):
+        p = normalize_patch(dict(self.PATCH, amp_env={"attack": 0.001, "decay": 0.01,
+                                                       "sustain": 1.0, "release": 5.0}))
+        sr = 8000
+        samples = Voice(p, sr).render_note(220.0, 0.1)
+        # 0.1 s gate + the full 5 s release, not cut off at 4 s.
+        self.assertAlmostEqual(len(samples), int(5.1 * sr), delta=2)
+        tail = samples[-200:]
+        self.assertLess(max(abs(x) for x in tail), 0.01)
+
     def test_sequence_length_matches_tempo(self):
         p = normalize_patch(self.PATCH)
         out = render_sequence(p, "A3:1 r:1", 120)  # 2 beats at 120 bpm = 1 s
