@@ -57,9 +57,12 @@ render performance (measured):
 Scale it must handle, and does: 44.1 kHz rendering of full note
 sequences with chords, rests and overlapping release tails (the bundled
 patches render 1.3–3.1 s melodies; the four-voice demo mix is 2.85 s).
-What is not yet verified: impulse/step-response tests against closed-form
-answers, and a measured aliasing floor for the PolyBLEP and hard-sync
-discontinuities — the top roadmap items below.
+Time-domain filter behaviour is pinned down too: each biquad's impulse and
+step responses match the closed form derived from its poles (partial
+fractions) to 1e-9, and the DFT of the rendered impulse response matches
+`magnitude()` to 1e-7 (`tests/test_filter_response.py`). What is not yet
+verified: a measured aliasing floor for the PolyBLEP and hard-sync
+discontinuities — the top roadmap item below.
 
 ## Features implemented
 
@@ -259,10 +262,6 @@ out.wav       rendered sample of patches/saw_lead.json
 Future work is dominated by tightening the numerical verification, not by
 new synth features:
 
-- **Impulse/step-response tests**: render each biquad's impulse response
-  and compare its spectrum against `magnitude()` sample-by-sample, and
-  check step responses against the closed-form answer — closing the gap
-  between "analytic response is right" and "time domain is right".
 - **Measured aliasing floor**: an FFT-based test that quantifies the
   aliasing of naive vs. PolyBLEP saw/square/pulse across the keyboard,
   so PolyBLEP regressions fail a number instead of going unheard.
