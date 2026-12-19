@@ -111,6 +111,38 @@ class CliTests(unittest.TestCase):
         self.assertEqual(run_cli(["alias", "--wave", "noise"])[0], 2)
         self.assertEqual(run_cli(["alias", "--pulse-width", "1.5"])[0], 2)
 
+    def read_peak(self, path):
+        import struct
+        with wave.open(path, "rb") as w:
+            data = w.readframes(w.getnframes())
+        return max(abs(v) for v in struct.unpack("<%dh" % (len(data) // 2), data))
+
+    def test_peak_db_sets_normalisation_target(self):
+        out = self.path("p.wav")
+        code, stdout, _ = run_cli(["render", "--patch", PLUCK, "--out", out,
+                                   "--notes", "E4:1/4", "--peak-db", "-6"])
+        self.assertEqual(code, 0)
+        self.assertIn("peak -6.0 dBFS", stdout)
+        self.assertAlmostEqual(self.read_peak(out) / 32767.0, 10 ** (-6 / 20.0),
+                               places=4)
+
+    def test_legato_changes_gate_length(self):
+        short, full = self.path("s.wav"), self.path("f.wav")
+        run_cli(["render", "--patch", PLUCK, "--out", short, "--notes", "E4:4",
+                 "--legato", "0.1"])
+        run_cli(["render", "--patch", PLUCK, "--out", full, "--notes", "E4:4",
+                 "--legato", "1"])
+        with open(short, "rb") as a, open(full, "rb") as b:
+            self.assertNotEqual(a.read(), b.read())
+
+    def test_bad_legato_and_peak_are_rejected(self):
+        for extra in (["--legato", "0"], ["--legato", "1.5"],
+                      ["--peak-db", "3"], ["--peak-db", "-100"]):
+            code, _, err = run_cli(["render", "--patch", PLUCK, "--out",
+                                    self.path("b.wav")] + extra)
+            self.assertEqual(code, 2, extra)
+            self.assertIn("error:", err)
+
     def test_patches_lists_bundled_patches(self):
         code, stdout, _ = run_cli(["patches"])
         self.assertEqual(code, 0)

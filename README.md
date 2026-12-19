@@ -148,6 +148,15 @@ patch: Hard Sync Lead (patches/sync_lead.json)
 wrote sync.wav: 1.34 s, 59094 samples @ 44100 Hz mono 16-bit, peak -1.0 dBFS (rendered in 0.4 s)
 ```
 
+`--legato` sets how much of each step the gate is held (default 0.9;
+lower is more staccato) and `--peak-db` the normalisation target:
+
+```
+$ python3 -m hardsync render --patch patches/saw_lead.json --out stac.wav --legato 0.3 --peak-db -6
+patch: Saw Lead (patches/saw_lead.json)
+wrote stac.wav: 2.95 s, 130295 samples @ 44100 Hz mono 16-bit, peak -6.0 dBFS (rendered in 0.8 s)
+```
+
 Append `@VELOCITY` (0 to 1) to a note to accent it:
 
 ```

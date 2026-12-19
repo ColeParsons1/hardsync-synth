@@ -39,16 +39,23 @@ def cmd_render(args):
     except (OSError, PatchError) as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 2
+    if not 0.0 < args.legato <= 1.0:
+        print("error: --legato must be within (0, 1]", file=sys.stderr)
+        return 2
+    if not -60.0 <= args.peak_db <= 0.0:
+        print("error: --peak-db must be within [-60, 0]", file=sys.stderr)
+        return 2
     t0 = time.time()
     try:
-        samples = render_sequence(patch, args.notes, args.bpm, args.rate)
+        samples = render_sequence(patch, args.notes, args.bpm, args.rate,
+                                  legato=args.legato)
     except ValueError as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 2
     if not samples:
         print("error: the note sequence is empty", file=sys.stderr)
         return 2
-    samples = normalize(samples)
+    samples = normalize(samples, 10.0 ** (args.peak_db / 20.0))
     out = args.out or "out.wav"
     write_wav(out, samples, args.rate)
     print("patch: %s (%s)" % (patch["name"], args.patch))
@@ -126,6 +133,10 @@ def build_parser():
     r.add_argument("--notes", default=None,
                    help='override notes, e.g. "A3:1/2 C4+E4:1 r:1/4"')
     r.add_argument("--bpm", type=float, default=None, help="override tempo")
+    r.add_argument("--legato", type=float, default=0.9,
+                   help="fraction of each step the gate is held, (0, 1] (default 0.9)")
+    r.add_argument("--peak-db", type=float, default=-1.0,
+                   help="normalise the peak to this level in dBFS (default -1)")
     r.add_argument("--rate", type=sample_rate_arg, default=argparse.SUPPRESS,
                    help="sample rate in Hz (default 44100)")
     sub.add_parser("patches", help="list bundled patches")
