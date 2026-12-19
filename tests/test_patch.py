@@ -31,7 +31,12 @@ class PatchTests(unittest.TestCase):
                     {"filter": {"cutoff": 5}},
                     {"amp_env": {"sustain": 2}},
                     {"osc2": {"pulse_width": 0}},
-                    {"sequence": {"bpm": 100}}):
+                    {"sequence": {"bpm": 100}},
+                    {"sequence": {"notes": "A4:1", "bpm": 0}},
+                    {"sequence": {"notes": "A4:1", "bpm": "fast"}},
+                    {"sequence": {"notes": "A4:1", "tempo": 90}},
+                    {"sequence": {"notes": "H4:1"}},
+                    {"sequence": {"notes": 42}}):
             with self.assertRaises(PatchError, msg=repr(bad)):
                 normalize_patch(bad)
 

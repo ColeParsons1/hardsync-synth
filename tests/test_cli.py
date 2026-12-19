@@ -71,6 +71,14 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("error:", err)
 
+    def test_bad_tempo_is_a_clean_error(self):
+        for bpm in ("0", "-100", "nan"):
+            code, _, err = run_cli(["render", "--patch", PLUCK, "--out",
+                                    self.path("t.wav"), "--bpm", bpm])
+            self.assertEqual(code, 2, bpm)
+            self.assertIn("error: bpm must be", err)
+            self.assertFalse(os.path.exists(self.path("t.wav")))
+
     def test_patches_lists_bundled_patches(self):
         code, stdout, _ = run_cli(["patches"])
         self.assertEqual(code, 0)

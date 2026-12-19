@@ -11,6 +11,7 @@ import json
 from .env import ADSR
 from .filter import FILTER_TYPES
 from .osc import WAVEFORMS
+from .render import check_bpm, parse_notes
 
 DEFAULT_PATCH = {
     "name": "init",
@@ -99,9 +100,17 @@ def normalize_patch(data):
         raise PatchError("gain must be within (0, 4]")
     seq = p["sequence"]
     if seq is not None:
-        if not isinstance(seq, dict) or "notes" not in seq:
+        if not isinstance(seq, dict) or not isinstance(seq.get("notes"), str):
             raise PatchError("sequence must be an object with a 'notes' string")
+        unknown = sorted(set(seq) - {"notes", "bpm"})
+        if unknown:
+            raise PatchError("unknown patch key 'sequence.%s'" % unknown[0])
         seq.setdefault("bpm", 120)
+        try:
+            seq["bpm"] = check_bpm(seq["bpm"])
+            parse_notes(seq["notes"])
+        except ValueError as exc:
+            raise PatchError("sequence: %s" % exc)
     return p
 
 

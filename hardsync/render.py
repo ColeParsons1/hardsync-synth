@@ -12,6 +12,9 @@ SAMPLE_RATE = 44100
 NOTE_OFFSETS = {"C": -9, "D": -7, "E": -5, "F": -4, "G": -2, "A": 0, "B": 2}
 _NOTE_RE = re.compile(r"^([A-Ga-g])([#b]?)(-?\d)$")
 
+MIN_BPM = 1.0
+MAX_BPM = 1000.0
+
 DEFAULT_NOTES = "A3:1/2 C4:1/2 E4:1/2 A4:1/2 G4:1/2 E4:1/2 D4:1 A3:2"
 
 
@@ -54,6 +57,20 @@ def parse_notes(text):
     return events
 
 
+def check_bpm(bpm):
+    """Return ``bpm`` as a float, rejecting non-numeric, zero or absurd tempos."""
+    if isinstance(bpm, bool):
+        raise ValueError("bpm must be a number, got %r" % (bpm,))
+    try:
+        value = float(bpm)
+    except (TypeError, ValueError):
+        raise ValueError("bpm must be a number, got %r" % (bpm,))
+    if not MIN_BPM <= value <= MAX_BPM:
+        raise ValueError("bpm must be within [%g, %g], got %g"
+                         % (MIN_BPM, MAX_BPM, value))
+    return value
+
+
 def mix_into(buf, samples, start):
     """Add ``samples`` into ``buf`` beginning at index ``start`` (growing it)."""
     end = start + len(samples)
@@ -77,7 +94,10 @@ def render_sequence(patch, notes=None, bpm=None, sample_rate=SAMPLE_RATE,
         notes = seq.get("notes", DEFAULT_NOTES)
     if bpm is None:
         bpm = seq.get("bpm", 120)
-    beat = 60.0 / float(bpm)
+    bpm = check_bpm(bpm)
+    if offset < 0:
+        raise ValueError("offset must be >= 0 seconds")
+    beat = 60.0 / bpm
     voice = Voice(patch, sample_rate)
     out = buf if buf is not None else []
     t = offset

@@ -99,6 +99,14 @@ class SynthesisTests(unittest.TestCase):
         out = render_sequence(p, "A3:1 r:1", 120)  # 2 beats at 120 bpm = 1 s
         self.assertEqual(len(out), 44100)
 
+    def test_rejects_bad_tempo_and_offset(self):
+        p = normalize_patch(self.PATCH)
+        for bpm in (0, -120, float("nan"), float("inf"), True, "fast"):
+            with self.assertRaises(ValueError, msg=repr(bpm)):
+                render_sequence(p, "A3:1", bpm)
+        with self.assertRaises(ValueError):
+            render_sequence(p, "A3:1", 120, buf=[], offset=-0.5)
+
     def test_hard_sync_locks_period_to_master(self):
         """With sync on, the slave's waveform repeats at the master's period."""
         p = normalize_patch({
