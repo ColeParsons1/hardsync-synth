@@ -1,0 +1,82 @@
+import contextlib
+import io
+import os
+import shutil
+import tempfile
+import unittest
+import wave
+
+from hardsync.__main__ import main
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUCK = os.path.join(ROOT, "patches", "pluck.json")
+
+
+def run_cli(argv):
+    """Run the CLI in-process; return (exit code, stdout, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = main(argv)
+        except SystemExit as exc:  # argparse errors
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def path(self, name):
+        return os.path.join(self.tmp, name)
+
+    def test_render_writes_wav(self):
+        out = self.path("r.wav")
+        code, stdout, _ = run_cli(["render", "--patch", PLUCK, "--out", out,
+                                   "--notes", "E4:1/4"])
+        self.assertEqual(code, 0)
+        self.assertIn("patch: Highpass Pluck", stdout)
+        with wave.open(out, "rb") as w:
+            self.assertEqual(w.getframerate(), 44100)
+
+    def test_rate_before_subcommand_is_honoured(self):
+        out = self.path("r.wav")
+        code, _, _ = run_cli(["--rate", "22050", "render", "--patch", PLUCK,
+                              "--out", out, "--notes", "E4:1/4"])
+        self.assertEqual(code, 0)
+        with wave.open(out, "rb") as w:
+            self.assertEqual(w.getframerate(), 22050)
+
+    def test_rate_after_subcommand_is_honoured(self):
+        out = self.path("r.wav")
+        run_cli(["render", "--patch", PLUCK, "--out", out, "--notes", "E4:1/4",
+                 "--rate", "32000"])
+        with wave.open(out, "rb") as w:
+            self.assertEqual(w.getframerate(), 32000)
+
+    def test_out_before_subcommand_is_honoured(self):
+        out = self.path("early.wav")
+        code, stdout, _ = run_cli(["--out", out, "render", "--patch", PLUCK,
+                                   "--notes", "E4:1/4"])
+        self.assertEqual(code, 0)
+        self.assertTrue(os.path.exists(out))
+        self.assertIn(out, stdout)
+
+    def test_missing_patch_is_a_clean_error(self):
+        code, _, err = run_cli(["render", "--patch", self.path("nope.json"),
+                                "--out", self.path("x.wav")])
+        self.assertEqual(code, 2)
+        self.assertIn("error:", err)
+
+    def test_patches_lists_bundled_patches(self):
+        code, stdout, _ = run_cli(["patches"])
+        self.assertEqual(code, 0)
+        self.assertIn("saw_lead.json", stdout)
+        self.assertIn("[sync]", stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

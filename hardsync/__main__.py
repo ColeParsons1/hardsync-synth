@@ -29,9 +29,10 @@ def cmd_render(args):
         print("error: %s" % exc, file=sys.stderr)
         return 2
     samples = normalize(samples)
-    write_wav(args.out, samples, args.rate)
+    out = args.out or "out.wav"
+    write_wav(out, samples, args.rate)
     print("patch: %s (%s)" % (patch["name"], args.patch))
-    _report(args.out, samples, args.rate, time.time() - t0)
+    _report(out, samples, args.rate, time.time() - t0)
     return 0
 
 
@@ -62,17 +63,21 @@ def build_parser():
         description="HardSync offline synthesizer: render JSON patches to WAV.")
     ap.add_argument("--demo", action="store_true",
                     help="render the built-in multi-part demo (to --out or demo.wav)")
-    ap.add_argument("--out", default=None, help="output path for --demo")
+    ap.add_argument("--out", default=None, help="output WAV path (demo.wav for --demo, out.wav for render)")
     ap.add_argument("--rate", type=int, default=SAMPLE_RATE,
                     help="sample rate in Hz (default 44100)")
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("render", help="render a patch's note sequence to WAV")
     r.add_argument("--patch", required=True, help="path to a JSON patch")
-    r.add_argument("--out", default="out.wav", help="output WAV path")
+    # SUPPRESS keeps the subcommand from overwriting options given before
+    # it (``--rate 22050 render ...``) with its own defaults.
+    r.add_argument("--out", default=argparse.SUPPRESS,
+                   help="output WAV path (default out.wav)")
     r.add_argument("--notes", default=None,
                    help='override notes, e.g. "A3:1/2 C4+E4:1 r:1/4"')
     r.add_argument("--bpm", type=float, default=None, help="override tempo")
-    r.add_argument("--rate", type=int, default=SAMPLE_RATE)
+    r.add_argument("--rate", type=int, default=argparse.SUPPRESS,
+                   help="sample rate in Hz (default 44100)")
     sub.add_parser("patches", help="list bundled patches")
     return ap
 
