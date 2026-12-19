@@ -204,6 +204,12 @@ Every key is optional; anything omitted takes the default from
 | `lfo.vibrato_cents` | vibrato depth |
 | `sequence.notes` | `NOTE[+NOTE...]:BEATS` tokens, `r` for rests |
 
+Values are type-checked when a patch loads: numbers must be JSON numbers
+(not strings or booleans), `osc2.sync` must be `true`/`false`, `seed` is an
+integer or string, envelope stage times are limited to 0–30 s, and
+`sequence.bpm` must be within 1–1000. A bad value fails with a message such
+as `error: osc2.sync must be true or false, got 'false'`.
+
 ## Library usage
 
 ```python

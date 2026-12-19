@@ -8,7 +8,6 @@ typos ("fliter") fail loudly instead of being silently ignored.
 import copy
 import json
 
-from .env import ADSR
 from .filter import FILTER_TYPES
 from .osc import WAVEFORMS
 from .render import check_bpm, parse_notes
@@ -47,8 +46,18 @@ _NUMERIC_RANGES = {
 }
 
 
+MAX_STAGE_SECONDS = 30.0
+
+
 class PatchError(ValueError):
     """Raised when a patch is malformed."""
+
+
+def _number(value, where):
+    """Return ``value`` if it is a real number (not a bool or a string)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PatchError("%s must be a number, got %r" % (where, value))
+    return value
 
 
 def _merge(base, override, path=""):
@@ -75,29 +84,37 @@ def normalize_patch(data):
         if p[osc]["wave"] not in WAVEFORMS:
             raise PatchError("%s.wave must be one of %s"
                              % (osc, ", ".join(WAVEFORMS)))
-        pw = p[osc]["pulse_width"]
+        pw = _number(p[osc]["pulse_width"], osc + ".pulse_width")
         if not 0.0 < pw < 1.0:
             raise PatchError("%s.pulse_width must be between 0 and 1" % osc)
+    if not isinstance(p["osc2"]["sync"], bool):
+        raise PatchError("osc2.sync must be true or false, got %r"
+                         % (p["osc2"]["sync"],))
     if p["filter"]["type"] not in FILTER_TYPES:
         raise PatchError("filter.type must be one of %s"
                          % ", ".join(FILTER_TYPES))
     for (section, key), (lo, hi) in _NUMERIC_RANGES.items():
-        value = p[section][key]
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            raise PatchError("%s.%s must be a number" % (section, key))
+        value = _number(p[section][key], "%s.%s" % (section, key))
         if not lo <= value <= hi:
             raise PatchError("%s.%s=%r outside [%s, %s]"
                              % (section, key, value, lo, hi))
     for env in ("amp_env", "filter_env"):
         e = p[env]
-        try:
-            ADSR(e["attack"], e["decay"], e["sustain"], e["release"])
-        except (TypeError, ValueError) as exc:
-            raise PatchError("%s: %s" % (env, exc))
-    if not 0.0 <= p["noise"] <= 2.0:
+        for stage in ("attack", "decay", "release"):
+            t = _number(e[stage], "%s.%s" % (env, stage))
+            if not 0.0 <= t <= MAX_STAGE_SECONDS:
+                raise PatchError("%s.%s=%r outside [0, %g] seconds"
+                                 % (env, stage, t, MAX_STAGE_SECONDS))
+        if not 0.0 <= _number(e["sustain"], env + ".sustain") <= 1.0:
+            raise PatchError("%s: sustain must be within [0, 1]" % env)
+    if not 0.0 <= _number(p["noise"], "noise") <= 2.0:
         raise PatchError("noise must be within [0, 2]")
-    if not 0.0 < p["gain"] <= 4.0:
+    if not 0.0 < _number(p["gain"], "gain") <= 4.0:
         raise PatchError("gain must be within (0, 4]")
+    if not isinstance(p["name"], str):
+        raise PatchError("name must be a string")
+    if isinstance(p["seed"], bool) or not isinstance(p["seed"], (int, str)):
+        raise PatchError("seed must be an integer or a string")
     seq = p["sequence"]
     if seq is not None:
         if not isinstance(seq, dict) or not isinstance(seq.get("notes"), str):

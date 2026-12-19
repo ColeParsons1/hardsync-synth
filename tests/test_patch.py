@@ -40,6 +40,30 @@ class PatchTests(unittest.TestCase):
             with self.assertRaises(PatchError, msg=repr(bad)):
                 normalize_patch(bad)
 
+    def test_rejects_wrong_value_types(self):
+        # Each of these used to slip through (or crash later with a
+        # TypeError traceback during rendering).
+        for bad in ({"osc2": {"sync": "false"}},
+                    {"osc2": {"sync": 1}},
+                    {"osc1": {"pulse_width": "0.5"}},
+                    {"osc1": {"level": True}},
+                    {"noise": "lots"},
+                    {"gain": None},
+                    {"seed": [1, 2]},
+                    {"seed": 1.5},
+                    {"name": 7},
+                    {"amp_env": {"attack": "0.1"}},
+                    {"amp_env": {"release": float("inf")}},
+                    {"amp_env": {"release": 120}},
+                    {"filter_env": {"decay": float("nan")}},
+                    {"filter": {"cutoff": float("nan")}}):
+            with self.assertRaises(PatchError, msg=repr(bad)):
+                normalize_patch(bad)
+
+    def test_accepts_string_seed_and_integer_numbers(self):
+        p = normalize_patch({"seed": "lead-1", "gain": 1, "noise": 0})
+        self.assertEqual(p["seed"], "lead-1")
+
     def test_save_load_round_trip(self):
         tmp = tempfile.mkdtemp()
         try:
