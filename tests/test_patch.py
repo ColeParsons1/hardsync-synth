@@ -24,6 +24,19 @@ class PatchTests(unittest.TestCase):
             p = load_patch(os.path.join(PATCH_DIR, name))
             self.assertIn("name", p)
 
+    def test_every_bundled_patch_renders_its_sequence(self):
+        import math
+        from hardsync.render import peak, render_sequence
+        for name in sorted(os.listdir(PATCH_DIR)):
+            if not name.endswith(".json") or name.startswith("."):
+                continue
+            p = load_patch(os.path.join(PATCH_DIR, name))
+            self.assertIsNotNone(p["sequence"], name)
+            out = render_sequence(p, sample_rate=8000)
+            self.assertGreater(len(out), 8000, name)
+            self.assertTrue(all(math.isfinite(x) for x in out), name)
+            self.assertGreater(peak(out), 0.05, name)
+
     def test_rejects_unknown_keys_and_bad_values(self):
         for bad in ({"fliter": {}},
                     {"osc1": {"wave": "noise"}},

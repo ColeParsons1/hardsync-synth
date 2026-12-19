@@ -1,0 +1,10 @@
+{
+  "name": "Glass Bell",
+  "osc1": {"wave": "sine", "level": 0.7},
+  "osc2": {"wave": "sine", "level": 0.35, "octave": 2, "detune_cents": 386},
+  "filter": {"type": "lowpass", "cutoff": 6000, "resonance": 0.7071},
+  "amp_env": {"attack": 0.001, "decay": 1.2, "sustain": 0.0, "release": 0.8, "curve": 6},
+  "filter_env": {"attack": 0.001, "decay": 0.5, "sustain": 0.0, "release": 0.5},
+  "gain": 0.8,
+  "sequence": {"bpm": 100, "notes": "E5:1 B5:1 G#5:1 E6:1 B5+E6:2"}
+}

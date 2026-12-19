@@ -122,7 +122,10 @@ dominate there.
   each note of a sequence or chord gets its own (reproducible) noise and
   chord noise sums in power rather than coherently.
 - **Bundled patches** in `patches/`: `saw_lead`, `sync_lead`, `square_bass`,
-  `pulse_pad`, `pluck`.
+  `pulse_pad`, `pluck`, `breath_flute` (sine + breath noise through a
+  keytracked bandpass, with echo) and `glass_bell` (sine plus a detuned
+  two-octave partial with a curved decay). A test renders every bundled
+  sequence and checks it is finite and audible.
 - A rendered sample, **`out.wav`** (about 3 s, 270 KB), is committed so you
   can listen without running anything.
 
@@ -183,6 +186,8 @@ Use `--demo --out somewhere.wav` to choose the file name.
 
 ```
 $ python3 -m hardsync patches
+breath_flute.json  Breath Flute     osc1=sine     osc2=triangle filter=bandpass@900Hz
+glass_bell.json    Glass Bell       osc1=sine     osc2=sine     filter=lowpass@6000Hz
 pluck.json         Highpass Pluck   osc1=triangle osc2=square   filter=highpass@220Hz
 pulse_pad.json     Pulse Pad        osc1=pulse    osc2=pulse    filter=lowpass@1400Hz
 saw_lead.json      Saw Lead         osc1=saw      osc2=saw      filter=lowpass@900Hz

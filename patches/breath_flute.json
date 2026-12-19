@@ -1,0 +1,14 @@
+{
+  "name": "Breath Flute",
+  "osc1": {"wave": "sine", "level": 0.6},
+  "osc2": {"wave": "triangle", "level": 0.25, "octave": 1, "detune_cents": 3},
+  "noise": 0.35,
+  "filter": {"type": "bandpass", "cutoff": 900, "resonance": 1.4, "env_amount": 1.2, "keytrack": 1.0},
+  "amp_env": {"attack": 0.08, "decay": 0.3, "sustain": 0.7, "release": 0.25, "curve": 3},
+  "filter_env": {"attack": 0.05, "decay": 0.4, "sustain": 0.3, "release": 0.25},
+  "lfo": {"rate": 5.0, "vibrato_cents": 12},
+  "delay": {"time": 0.3, "feedback": 0.25, "mix": 0.2},
+  "gain": 0.9,
+  "seed": 11,
+  "sequence": {"bpm": 96, "notes": "D5:1 F5:1/2 A5:1/2 G5:1@0.8 F5:1/2 E5:1/2 D5:2"}
+}
