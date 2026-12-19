@@ -82,47 +82,50 @@ class Voice(object):
         two_pi_lfo = 2.0 * math.pi * lfo_rate / sr
 
         gate_n = max(1, int(round(duration * sr)))
-        if max_release is None:
-            # Release always starts from the gate-off sample and lasts exactly
-            # release_n samples, so this bound is never hit early.
-            limit = gate_n + amp_env.release_n + 1
-        else:
-            limit = gate_n + int(max_release * sr)
-        amp_env.gate_on()
-        flt_env.gate_on()
-        out = []
-        append = out.append
-        i = 0
-        fenv = 0.0
-        while i < limit:
-            if i == gate_n:
-                amp_env.gate_off()
-                flt_env.gate_off()
-            fenv = flt_env.next()
+        # The amp envelope finishes exactly release_n samples after gate-off;
+        # max_release, if given, may cut the tail shorter.
+        total = gate_n + amp_env.release_n
+        if max_release is not None:
+            total = min(total, gate_n + int(max_release * sr))
+        # Envelopes do not depend on the audio, so render them up front.
+        amp = amp_env.render(gate_n, total)
+        fenvs = flt_env.render(gate_n, total)
+
+        out = [0.0] * total
+        step1, step2 = osc1.step, osc2.step
+        sin = math.sin
+        rand = rng.random
+        flt_set = flt.set
+        run_osc1 = bool(l1) or sync
+        b0 = b1 = b2 = a1 = a2 = 0.0
+        z1 = z2 = 0.0
+        for i in range(total):
+            fenv = fenvs[i]
             if i % CONTROL_PERIOD == 0:
-                flt.set(base_cut * 2.0 ** (env_amt * fenv))
+                flt_set(base_cut * 2.0 ** (env_amt * fenv))
+                b0, b1, b2, a1, a2 = flt.b0, flt.b1, flt.b2, flt.a1, flt.a2
             f1 = freq
             if vib:
-                f1 = freq * 2.0 ** (vib * math.sin(two_pi_lfo * i) / 1200.0)
+                f1 = freq * 2.0 ** (vib * sin(two_pi_lfo * i) / 1200.0)
             f2 = f1 * ratio2
             if pitch_env:
                 f2 *= 2.0 ** (pitch_env * fenv / 12.0)
-            s = l1 * osc1.step(f1)
+            s = l1 * step1(f1) if run_osc1 else 0.0
             if sync:
                 # The master wrapped osc1.phase / dt1 samples before the next
                 # sample; the slave resets at that sub-sample instant (after
                 # producing this sample) and band-limits the jump.
                 at = osc1.phase / (f1 * inv_sr) if osc1.wrapped else None
-                v2 = osc2.step(f2, at)
+                v2 = step2(f2, at)
                 if l2:
                     s += l2 * v2
             elif l2:
-                s += l2 * osc2.step(f2)
+                s += l2 * step2(f2)
             if noise:
-                s += noise * (2.0 * rng.random() - 1.0)
-            a = amp_env.next()
-            append(flt.process_sample(s) * a * gain)
-            i += 1
-            if i > gate_n and not amp_env.active:
-                break
+                s += noise * (2.0 * rand() - 1.0)
+            # Biquad, transposed direct form II (inlined Biquad.process_sample).
+            y = b0 * s + z1
+            z1 = b1 * s - a1 * y + z2
+            z2 = b2 * s - a2 * y
+            out[i] = y * amp[i] * gain
         return out

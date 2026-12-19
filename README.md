@@ -49,9 +49,9 @@ Python 3.9):
 $ python3 -m unittest discover -s tests
 Ran 37 tests in 1.069s   OK
 
-render performance (measured):
-  single voice : 3.07 s of audio rendered in 1.0 s  (~3.1x audio/compute)
-  4-part demo  : 2.85 s of audio rendered in 5.6 s (~0.5x audio/compute)
+render performance (measured, best of 3):
+  single voice : 3.07 s of audio rendered in 0.62 s (~5.0x audio/compute)
+  4-part demo  : 2.85 s of audio rendered in 3.33 s (~0.86x audio/compute)
 ```
 
 Scale it must handle, and does: 44.1 kHz rendering of full note
