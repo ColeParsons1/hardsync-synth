@@ -10,6 +10,22 @@ from .patch import PatchError, load_patch
 from .render import SAMPLE_RATE, dbfs, normalize, peak, render_sequence, write_wav
 
 
+MIN_RATE = 8000
+MAX_RATE = 192000
+
+
+def sample_rate_arg(text):
+    """argparse type for --rate: an integer number of Hz in a sane range."""
+    try:
+        rate = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("%r is not an integer" % text)
+    if not MIN_RATE <= rate <= MAX_RATE:
+        raise argparse.ArgumentTypeError(
+            "%d Hz is outside %d-%d Hz" % (rate, MIN_RATE, MAX_RATE))
+    return rate
+
+
 def _report(path, samples, sr, elapsed):
     print("wrote %s: %.2f s, %d samples @ %d Hz mono 16-bit, peak %.1f dBFS "
           "(rendered in %.1f s)" % (path, len(samples) / float(sr), len(samples),
@@ -27,6 +43,9 @@ def cmd_render(args):
         samples = render_sequence(patch, args.notes, args.bpm, args.rate)
     except ValueError as exc:
         print("error: %s" % exc, file=sys.stderr)
+        return 2
+    if not samples:
+        print("error: the note sequence is empty", file=sys.stderr)
         return 2
     samples = normalize(samples)
     out = args.out or "out.wav"
@@ -64,7 +83,7 @@ def build_parser():
     ap.add_argument("--demo", action="store_true",
                     help="render the built-in multi-part demo (to --out or demo.wav)")
     ap.add_argument("--out", default=None, help="output WAV path (demo.wav for --demo, out.wav for render)")
-    ap.add_argument("--rate", type=int, default=SAMPLE_RATE,
+    ap.add_argument("--rate", type=sample_rate_arg, default=SAMPLE_RATE,
                     help="sample rate in Hz (default 44100)")
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("render", help="render a patch's note sequence to WAV")
@@ -76,7 +95,7 @@ def build_parser():
     r.add_argument("--notes", default=None,
                    help='override notes, e.g. "A3:1/2 C4+E4:1 r:1/4"')
     r.add_argument("--bpm", type=float, default=None, help="override tempo")
-    r.add_argument("--rate", type=int, default=argparse.SUPPRESS,
+    r.add_argument("--rate", type=sample_rate_arg, default=argparse.SUPPRESS,
                    help="sample rate in Hz (default 44100)")
     sub.add_parser("patches", help="list bundled patches")
     return ap

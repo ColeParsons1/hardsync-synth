@@ -79,6 +79,24 @@ class CliTests(unittest.TestCase):
             self.assertIn("error: bpm must be", err)
             self.assertFalse(os.path.exists(self.path("t.wav")))
 
+    def test_bad_sample_rate_is_rejected(self):
+        for rate in ("0", "-44100", "100", "10000000", "fast"):
+            code, _, err = run_cli(["--demo", "--rate", rate,
+                                    "--out", self.path("d.wav")])
+            self.assertEqual(code, 2, rate)
+            self.assertIn("argument --rate", err)
+            code, _, err = run_cli(["render", "--patch", PLUCK, "--rate", rate,
+                                    "--out", self.path("d.wav")])
+            self.assertEqual(code, 2, rate)
+        self.assertFalse(os.path.exists(self.path("d.wav")))
+
+    def test_empty_note_string_is_rejected(self):
+        code, _, err = run_cli(["render", "--patch", PLUCK, "--notes", " ",
+                                "--out", self.path("e.wav")])
+        self.assertEqual(code, 2)
+        self.assertIn("empty", err)
+        self.assertFalse(os.path.exists(self.path("e.wav")))
+
     def test_patches_lists_bundled_patches(self):
         code, stdout, _ = run_cli(["patches"])
         self.assertEqual(code, 0)
