@@ -101,11 +101,14 @@ def render_sequence(patch, notes=None, bpm=None, sample_rate=SAMPLE_RATE,
     voice = Voice(patch, sample_rate)
     out = buf if buf is not None else []
     t = offset
+    index = 0
     for freqs, beats in parse_notes(notes):
         dur = beats * beat
         start = int(round(t * sample_rate))
         for f in freqs:
-            mix_into(out, voice.render_note(f, dur * legato, velocity), start)
+            mix_into(out, voice.render_note(f, dur * legato, velocity,
+                                            note_index=index), start)
+            index += 1
         t += dur
     end = int(round(t * sample_rate))
     if len(out) < end:

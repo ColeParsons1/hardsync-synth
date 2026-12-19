@@ -85,7 +85,9 @@ discontinuities — the top roadmap items below.
 - **Demo** (`hardsync/demo.py`): a four-part mix (square bass, pulse pad, saw
   lead, sync lead) that exercises every module.
 - **Deterministic**: the same patch and notes always produce byte-identical
-  WAV files (noise uses `random.Random(patch["seed"])`).
+  WAV files. Noise is seeded from `patch["seed"]` plus the note's index, so
+  each note of a sequence or chord gets its own (reproducible) noise and
+  chord noise sums in power rather than coherently.
 - **Bundled patches** in `patches/`: `saw_lead`, `sync_lead`, `square_bass`,
   `pulse_pad`, `pluck`.
 - A rendered sample, **`out.wav`** (about 3 s, 270 KB), is committed so you

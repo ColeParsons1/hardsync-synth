@@ -25,19 +25,33 @@ CONTROL_PERIOD = 16  # samples between filter coefficient updates
 MIDDLE_C = 261.6255653005986
 
 
+def noise_seed(seed, note_index):
+    """Seed for a note's noise generator.
+
+    Note 0 uses the patch seed unchanged; later notes get a derived string
+    seed (``random.Random`` hashes strings deterministically).
+    """
+    if note_index == 0:
+        return seed
+    return "%s/%d" % (seed, note_index)
+
+
 class Voice(object):
     def __init__(self, patch, sample_rate=44100):
         self.patch = patch
         self.sample_rate = sample_rate
 
-    def render_note(self, freq, duration, velocity=1.0, max_release=None):
+    def render_note(self, freq, duration, velocity=1.0, max_release=None,
+                    note_index=0):
         """Render one note: ``duration`` seconds of gate plus its release tail.
 
         The tail runs until the amp envelope's release finishes. Passing
         ``max_release`` (seconds) truncates it earlier, which can click.
 
         Returns a list of float samples. Rendering is fully deterministic for
-        a given patch (noise uses ``random.Random(patch['seed'])``).
+        a given patch and ``note_index``: noise comes from a generator seeded
+        with ``patch['seed']`` and the note's index, so every note in a
+        sequence (and every note of a chord) gets its own noise.
         """
         p = self.patch
         sr = self.sample_rate
@@ -49,7 +63,7 @@ class Voice(object):
         amp_env = ADSR(ae["attack"], ae["decay"], ae["sustain"], ae["release"], sr)
         flt_env = ADSR(fe["attack"], fe["decay"], fe["sustain"], fe["release"], sr)
         flt = Biquad(fp["type"], fp["cutoff"], fp["resonance"], sr)
-        rng = random.Random(p["seed"])
+        rng = random.Random(noise_seed(p["seed"], note_index))
 
         l1, l2, noise = o1p["level"], o2p["level"], p["noise"]
         sync = bool(o2p["sync"])

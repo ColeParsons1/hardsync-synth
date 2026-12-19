@@ -87,6 +87,27 @@ class SynthesisTests(unittest.TestCase):
         self.assertNotEqual(render_sequence(p1, "A3:1/4", 120),
                             render_sequence(p2, "A3:1/4", 120))
 
+    def test_chord_notes_get_independent_noise(self):
+        # Noise-only patch with no keytracking: identical noise in every
+        # chord note would sum coherently (3x the RMS of one note); independent
+        # noise sums in power (about sqrt(3) = 1.73x).
+        p = normalize_patch({"osc1": {"level": 0.0}, "noise": 1.0,
+                             "filter": {"cutoff": 20000},
+                             "amp_env": {"attack": 0.0, "sustain": 1.0}})
+        rms = lambda xs: (sum(x * x for x in xs) / len(xs)) ** 0.5
+        one = rms(render_sequence(p, "A3:1", 240, sample_rate=8000))
+        three = rms(render_sequence(p, "A3+C4+E4:1", 240, sample_rate=8000))
+        self.assertLess(three / one, 2.2)
+        self.assertGreater(three / one, 1.3)
+
+    def test_repeated_notes_get_different_noise(self):
+        p = normalize_patch({"osc1": {"level": 0.0}, "noise": 1.0,
+                             "amp_env": {"attack": 0.0, "sustain": 1.0,
+                                         "release": 0.001}})
+        out = render_sequence(p, "A3:1 A3:1", 240, sample_rate=8000, legato=1.0)
+        step = 2000  # one beat at 240 bpm and 8 kHz
+        self.assertNotEqual(out[100:300], out[step + 100:step + 300])
+
     def test_note_length_includes_release(self):
         p = normalize_patch(self.PATCH)
         samples = Voice(p, 44100).render_note(220.0, 0.1)
