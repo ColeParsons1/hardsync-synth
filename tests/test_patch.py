@@ -56,7 +56,9 @@ class PatchTests(unittest.TestCase):
                     {"amp_env": {"release": float("inf")}},
                     {"amp_env": {"release": 120}},
                     {"filter_env": {"decay": float("nan")}},
-                    {"filter": {"cutoff": float("nan")}}):
+                    {"filter": {"cutoff": float("nan")}},
+                    {"amp_env": {"curve": 50}},
+                    {"filter_env": {"curve": "exp"}}):
             with self.assertRaises(PatchError, msg=repr(bad)):
                 normalize_patch(bad)
 

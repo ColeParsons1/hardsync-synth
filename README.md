@@ -94,8 +94,11 @@ dominate there.
 - **Filters** (`hardsync/filter.py`): RBJ "Audio EQ Cookbook" biquads:
   lowpass, highpass and constant-peak bandpass, in transposed direct form II,
   plus a `magnitude(freq)` helper for inspecting the frequency response.
-- **Envelopes** (`hardsync/env.py`): sample-exact linear ADSR with click-free
-  release from any stage and smooth retriggering.
+- **Envelopes** (`hardsync/env.py`): sample-exact ADSR with click-free
+  release from any stage and smooth retriggering. Stages are linear by
+  default or bent by a `curve` setting, g(u) = (1 - e^(-ku)) / (1 - e^(-k)),
+  and the rendered stage means are tested against the analytic integral
+  1/(1 - e^(-k)) - 1/k. The bundled `pluck` uses `curve: 5` for a natural decay.
 - **Voice** (`hardsync/voice.py`): osc1 + osc2 (octave, detune, pitch-envelope
   sweep) + seeded white noise -> biquad (cutoff modulated by the filter envelope
   and keyboard tracking, updated every 16 samples) -> amplitude envelope.
@@ -252,6 +255,7 @@ Every key is optional; anything omitted takes the default from
 | `filter.resonance` | biquad Q (0.707 = flat Butterworth) |
 | `filter.env_amount` | octaves the filter envelope adds to the cutoff |
 | `filter.keytrack` | 1.0 = cutoff follows the note pitch exactly |
+| `amp_env.curve`, `filter_env.curve` | stage shape: 0 = linear, > 0 fast-then-slow (exponential-style), < 0 slow start; range -20..20 |
 | `lfo.vibrato_cents` | vibrato depth |
 | `sequence.notes` | `NOTE[+NOTE...]:BEATS` tokens, `r` for rests |
 
@@ -309,8 +313,6 @@ out.wav       rendered sample of patches/saw_lead.json
 Future work is dominated by tightening the numerical verification, not by
 new synth features:
 
-- **Envelope curvature** (exponential stages, per-stage shapes), each
-  curve verified against its analytic integral, not just endpoints.
 - Polyphonic voice allocation with note stealing instead of one voice per
   note, and stereo output with panning and a simple delay/reverb send.
 

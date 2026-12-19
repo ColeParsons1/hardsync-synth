@@ -1,6 +1,7 @@
 import unittest
 
-from hardsync.env import ADSR, ATTACK, DECAY, IDLE, RELEASE, SUSTAIN
+from hardsync.env import (ADSR, ATTACK, DECAY, IDLE, RELEASE, SUSTAIN,
+                          curve_fraction, curve_inverse, curve_mean)
 
 
 class ADSRTests(unittest.TestCase):
@@ -80,6 +81,84 @@ class ADSRTests(unittest.TestCase):
     def test_invalid_sustain(self):
         with self.assertRaises(ValueError):
             ADSR(sustain=1.5)
+
+
+
+class CurveTests(unittest.TestCase):
+    SR = 10000
+    N = 2000  # samples per stage (0.2 s at 10 kHz)
+
+    def stage_levels(self, k):
+        env = ADSR(0.2, 0.2, 0.25, 0.2, self.SR, curve=k)
+        env.gate_on()
+        attack = [env.next() for _ in range(self.N)]
+        decay = [env.next() for _ in range(self.N)]
+        env.gate_off()
+        release = [env.next() for _ in range(self.N)]
+        return attack, decay, release
+
+    def test_curve_mean_formula(self):
+        # Midpoint-rule integral of g over [0, 1] vs the closed form.
+        for k in (-6.0, -1.0, 0.0, 0.5, 3.0, 12.0):
+            m = 100000
+            num = sum(curve_fraction((i + 0.5) / m, k) for i in range(m)) / m
+            self.assertAlmostEqual(num, curve_mean(k), places=9, msg=k)
+
+    def test_stage_means_match_analytic_integral(self):
+        # Rendered samples sit at u = i/N for i = 1..N, a right Riemann sum,
+        # so the mean is within ~1/(2N) of the analytic mean.
+        tol = 1.0 / self.N
+        for k in (-6.0, 0.0, 4.0, 10.0):
+            attack, decay, release = self.stage_levels(k)
+            g = curve_mean(k)
+            self.assertAlmostEqual(sum(attack) / self.N, g, delta=tol, msg=k)
+            # decay: 1 - (1 - S) g, S = 0.25
+            self.assertAlmostEqual(sum(decay) / self.N, 1.0 - 0.75 * g,
+                                   delta=tol, msg=k)
+            # release from sustain: S (1 - g)
+            self.assertAlmostEqual(sum(release) / self.N, 0.25 * (1.0 - g),
+                                   delta=tol, msg=k)
+
+    def test_endpoints_are_exact_for_any_curve(self):
+        for k in (-6.0, 4.0):
+            attack, decay, release = self.stage_levels(k)
+            self.assertEqual(attack[-1], 1.0)
+            self.assertEqual(decay[-1], 0.25)
+            self.assertEqual(release[-1], 0.0)
+            self.assertTrue(all(a < b for a, b in zip(attack, attack[1:])))
+
+    def test_positive_curve_is_fast_first(self):
+        attack, _, release = self.stage_levels(5.0)
+        self.assertGreater(attack[self.N // 4], 0.7)   # linear would be 0.25
+        self.assertLess(release[self.N // 4], 0.25 * 0.3)
+
+    def test_zero_curve_is_the_linear_envelope(self):
+        a = ADSR(0.01, 0.02, 0.5, 0.03, 1000).render(40, 80)
+        b = ADSR(0.01, 0.02, 0.5, 0.03, 1000, curve=0.0).render(40, 80)
+        self.assertEqual(a, b)
+
+    def test_retrigger_resumes_from_current_level(self):
+        env = ADSR(0.1, 0.1, 0.5, 0.1, 1000, curve=4.0)
+        env.gate_on()
+        for _ in range(60):
+            env.next()
+        env.gate_off()
+        for _ in range(30):
+            env.next()
+        before = env.level
+        env.gate_on()
+        after = env.next()
+        self.assertGreater(after, before)
+        self.assertLess(after - before, 0.05)
+
+    def test_inverse_round_trips(self):
+        for k in (-5.0, 0.0, 3.0):
+            for u in (0.0, 0.1, 0.5, 0.9, 1.0):
+                self.assertAlmostEqual(curve_inverse(curve_fraction(u, k), k), u)
+
+    def test_rejects_extreme_curve(self):
+        with self.assertRaises(ValueError):
+            ADSR(curve=50.0)
 
 
 if __name__ == "__main__":

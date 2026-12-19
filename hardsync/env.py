@@ -1,17 +1,53 @@
-"""Linear ADSR envelope generator.
+"""ADSR envelope generator with linear or exponential stages.
 
 Stages are counted in whole samples so their lengths are exact:
 an attack of ``a`` seconds reaches 1.0 after ``round(a * sample_rate)``
 samples. Releasing from any stage ramps linearly from the current level to
 zero over the release time, so a note released during its attack does not
 click.
+
+``curve`` bends every stage. With progress ``u`` in [0, 1] through a stage,
+the stage moves by the fraction
+
+    g(u) = (1 - exp(-k u)) / (1 - exp(-k))        (k = curve, g = u at k = 0)
+
+of its distance. ``k > 0`` moves fast first and settles slowly (the
+analog-style "exponential" attack, decay and release); ``k < 0`` starts slow.
+The mean of g over a stage is 1 / (1 - exp(-k)) - 1 / k, which the tests use
+to check the rendered curve against its analytic integral.
 """
+
+import math
 
 IDLE = "idle"
 ATTACK = "attack"
 DECAY = "decay"
 SUSTAIN = "sustain"
 RELEASE = "release"
+
+
+MAX_CURVE = 20.0
+
+
+def curve_fraction(u, k):
+    """Shape function g(u) for curve ``k`` (see the module docstring)."""
+    if k == 0.0:
+        return u
+    return (1.0 - math.exp(-k * u)) / (1.0 - math.exp(-k))
+
+
+def curve_inverse(g, k):
+    """Inverse of :func:`curve_fraction`: the progress u with g(u) = ``g``."""
+    if k == 0.0:
+        return g
+    return -math.log(1.0 - g * (1.0 - math.exp(-k))) / k
+
+
+def curve_mean(k):
+    """Analytic mean of g(u) over [0, 1]."""
+    if k == 0.0:
+        return 0.5
+    return 1.0 / (1.0 - math.exp(-k)) - 1.0 / k
 
 
 def _samples(seconds, sample_rate):
@@ -23,13 +59,17 @@ def _samples(seconds, sample_rate):
 class ADSR(object):
     """Attack / decay / sustain / release envelope, one sample per ``next()``."""
 
-    __slots__ = ("attack_n", "decay_n", "sustain", "release_n",
+    __slots__ = ("attack_n", "decay_n", "sustain", "release_n", "curve",
                  "stage", "level", "_i", "_release_from")
 
     def __init__(self, attack=0.01, decay=0.1, sustain=0.7, release=0.2,
-                 sample_rate=44100):
+                 sample_rate=44100, curve=0.0):
         if not 0.0 <= sustain <= 1.0:
             raise ValueError("sustain must be within [0, 1]")
+        if not -MAX_CURVE <= curve <= MAX_CURVE:
+            raise ValueError("curve must be within [-%g, %g]"
+                             % (MAX_CURVE, MAX_CURVE))
+        self.curve = float(curve)
         self.attack_n = _samples(attack, sample_rate)
         self.decay_n = _samples(decay, sample_rate)
         self.release_n = _samples(release, sample_rate)
@@ -47,7 +87,8 @@ class ADSR(object):
         """Start (or retrigger) the attack from the current level."""
         self.stage = ATTACK
         # Retrigger smoothly: resume the attack ramp at the current level.
-        self._i = int(round(self.level * self.attack_n))
+        level = min(max(self.level, 0.0), 1.0)
+        self._i = int(round(curve_inverse(level, self.curve) * self.attack_n))
 
     def gate_off(self):
         """Enter the release stage from wherever the envelope is."""
@@ -55,6 +96,9 @@ class ADSR(object):
             self.stage = RELEASE
             self._i = 0
             self._release_from = self.level
+
+    def _shape(self, u):
+        return curve_fraction(u, self.curve)
 
     def next(self):
         """Advance one sample and return the new level."""
@@ -66,7 +110,7 @@ class ADSR(object):
                 self.stage = DECAY
                 self._i = 0
             else:
-                self.level = self._i / self.attack_n
+                self.level = self._shape(self._i / self.attack_n)
         elif st == DECAY:
             self._i += 1
             if self._i >= self.decay_n:
@@ -74,7 +118,8 @@ class ADSR(object):
                 self.stage = SUSTAIN
                 self._i = 0
             else:
-                self.level = 1.0 - (1.0 - self.sustain) * self._i / self.decay_n
+                self.level = 1.0 - (1.0 - self.sustain) * self._shape(
+                    self._i / self.decay_n)
         elif st == SUSTAIN:
             self.level = self.sustain
         elif st == RELEASE:
@@ -84,7 +129,8 @@ class ADSR(object):
                 self.stage = IDLE
                 self._i = 0
             else:
-                self.level = self._release_from * (1.0 - self._i / self.release_n)
+                self.level = self._release_from * (1.0 - self._shape(
+                    self._i / self.release_n))
         return self.level
 
     def render(self, gate_samples, total_samples):

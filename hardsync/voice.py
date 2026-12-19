@@ -63,8 +63,10 @@ class Voice(object):
             o2p["wave"], sr, o2p["pulse_width"])
         ae = p["amp_env"]
         fe = p["filter_env"]
-        amp_env = ADSR(ae["attack"], ae["decay"], ae["sustain"], ae["release"], sr)
-        flt_env = ADSR(fe["attack"], fe["decay"], fe["sustain"], fe["release"], sr)
+        amp_env = ADSR(ae["attack"], ae["decay"], ae["sustain"], ae["release"],
+                       sr, ae["curve"])
+        flt_env = ADSR(fe["attack"], fe["decay"], fe["sustain"], fe["release"],
+                       sr, fe["curve"])
         flt = Biquad(fp["type"], fp["cutoff"], fp["resonance"], sr)
         rng = random.Random(noise_seed(p["seed"], note_index))
 
