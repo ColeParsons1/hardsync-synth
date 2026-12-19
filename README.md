@@ -155,6 +155,30 @@ square_bass.json   Square Bass      osc1=square   osc2=saw      filter=lowpass@2
 sync_lead.json     Hard Sync Lead   osc1=saw      osc2=saw      filter=lowpass@3200Hz  [sync]
 ```
 
+### Measure aliasing
+
+```
+$ python3 -m hardsync alias
+aliasing (alias power / harmonic power) at 44100 Hz, 0.10 s window
+wave        freq Hz   naive dB   polyblep     gain
+saw           110.0      -25.2      -41.3     16.1
+saw           440.0      -19.1      -35.4     16.2
+saw          1760.0      -12.9      -28.7     15.8
+saw          3520.0       -9.9      -26.5     16.6
+square        110.0      -27.0      -43.0     16.0
+square        440.0      -20.9      -36.9     16.0
+square       1760.0      -14.6      -29.6     15.1
+square       3520.0      -11.4      -26.8     15.3
+pulse         110.0      -26.2      -42.2     16.0
+pulse         440.0      -20.1      -36.1     16.0
+pulse        1760.0      -14.2      -31.5     17.3
+pulse        3520.0      -11.1      -29.7     18.6
+```
+
+Choose waveforms and pitches with `--wave triangle sine --freqs 440,5000`;
+frequencies are snapped to the 10 Hz bins of the measurement window, and
+`--pulse-width` sets the pulse duty cycle (default 0.3).
+
 ### Listening
 
 Open `out.wav` in any audio player (`afplay out.wav` on macOS,

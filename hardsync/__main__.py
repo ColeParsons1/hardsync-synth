@@ -6,6 +6,7 @@ import sys
 import time
 
 from .demo import PATCH_DIR, render_demo
+from .osc import WAVEFORMS
 from .patch import PatchError, load_patch
 from .render import SAMPLE_RATE, dbfs, normalize, peak, render_sequence, write_wav
 
@@ -76,6 +77,36 @@ def cmd_patches(args):
     return 0
 
 
+def _freq_list(text):
+    try:
+        freqs = [float(x) for x in text.split(",") if x.strip()]
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected comma-separated Hz values")
+    if not freqs or any(not 10.0 <= f <= 20000.0 for f in freqs):
+        raise argparse.ArgumentTypeError("frequencies must be within 10-20000 Hz")
+    return freqs
+
+
+def cmd_alias(args):
+    from .analysis import oscillator_alias_db
+    rate = args.rate
+    print("aliasing (alias power / harmonic power) at %d Hz, %.2f s window"
+          % (rate, 0.1))
+    print("%-9s %9s %10s %10s %8s" % ("wave", "freq Hz", "naive dB",
+                                     "polyblep", "gain"))
+    for wave in args.wave:
+        for f in args.freqs:
+            if f >= rate / 2.0:
+                continue
+            fs, naive = oscillator_alias_db(wave, f, rate, antialias=False,
+                                            pulse_width=args.pulse_width)
+            _, blep = oscillator_alias_db(wave, f, rate,
+                                          pulse_width=args.pulse_width)
+            print("%-9s %9.1f %10.1f %10.1f %8.1f" % (wave, fs, naive, blep,
+                                                     naive - blep))
+    return 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(
         prog="python3 -m hardsync",
@@ -98,6 +129,15 @@ def build_parser():
     r.add_argument("--rate", type=sample_rate_arg, default=argparse.SUPPRESS,
                    help="sample rate in Hz (default 44100)")
     sub.add_parser("patches", help="list bundled patches")
+    a = sub.add_parser("alias", help="measure oscillator aliasing, naive vs PolyBLEP")
+    a.add_argument("--wave", nargs="+", default=["saw", "square", "pulse"],
+                   choices=WAVEFORMS, help="waveforms to measure")
+    a.add_argument("--freqs", type=_freq_list, default=[110.0, 440.0, 1760.0, 3520.0],
+                   help="comma-separated frequencies (snapped to 10 Hz bins)")
+    a.add_argument("--pulse-width", type=float, default=0.3,
+                   help="duty cycle for the pulse wave (default 0.3)")
+    a.add_argument("--rate", type=sample_rate_arg, default=argparse.SUPPRESS,
+                   help="sample rate in Hz (default 44100)")
     return ap
 
 
@@ -109,6 +149,11 @@ def main(argv=None):
         return cmd_render(args)
     if args.cmd == "patches":
         return cmd_patches(args)
+    if args.cmd == "alias":
+        if not 0.0 < args.pulse_width < 1.0:
+            print("error: --pulse-width must be between 0 and 1", file=sys.stderr)
+            return 2
+        return cmd_alias(args)
     build_parser().print_help()
     return 1
 

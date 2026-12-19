@@ -97,6 +97,20 @@ class CliTests(unittest.TestCase):
         self.assertIn("empty", err)
         self.assertFalse(os.path.exists(self.path("e.wav")))
 
+    def test_alias_reports_polyblep_gain(self):
+        code, stdout, _ = run_cli(["alias", "--wave", "saw", "--freqs", "440"])
+        self.assertEqual(code, 0)
+        row = [line for line in stdout.splitlines() if line.startswith("saw")][0]
+        _, freq, naive, blep, gain = row.split()
+        self.assertEqual(float(freq), 440.0)
+        self.assertGreater(float(gain), 14.0)
+        self.assertAlmostEqual(float(naive) - float(blep), float(gain), delta=0.11)
+
+    def test_alias_rejects_bad_arguments(self):
+        self.assertEqual(run_cli(["alias", "--freqs", "5"])[0], 2)
+        self.assertEqual(run_cli(["alias", "--wave", "noise"])[0], 2)
+        self.assertEqual(run_cli(["alias", "--pulse-width", "1.5"])[0], 2)
+
     def test_patches_lists_bundled_patches(self):
         code, stdout, _ = run_cli(["patches"])
         self.assertEqual(code, 0)
