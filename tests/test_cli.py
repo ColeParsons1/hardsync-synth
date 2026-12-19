@@ -143,6 +143,24 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 2, extra)
             self.assertIn("error:", err)
 
+    def test_show_prints_loadable_resolved_patch(self):
+        import json
+        from hardsync.patch import load_patch, normalize_patch
+        code, stdout, _ = run_cli(["show", PLUCK])
+        self.assertEqual(code, 0)
+        shown = json.loads(stdout)
+        self.assertEqual(shown, load_patch(PLUCK))
+        self.assertEqual(normalize_patch(shown), shown)
+        self.assertIn("pulse_width", shown["osc1"])  # a default filled in
+
+    def test_show_reports_bad_patch(self):
+        bad = self.path("bad.json")
+        with open(bad, "w") as fh:
+            fh.write('{"fliter": {}}')
+        code, _, err = run_cli(["show", bad])
+        self.assertEqual(code, 2)
+        self.assertIn("unknown patch key 'fliter'", err)
+
     def test_patches_lists_bundled_patches(self):
         code, stdout, _ = run_cli(["patches"])
         self.assertEqual(code, 0)

@@ -47,7 +47,7 @@ Python 3.9):
 
 ```
 $ python3 -m unittest discover -s tests
-Ran 37 tests in 1.069s   OK
+Ran 102 tests in 10.1s   OK
 
 render performance (measured, best of 3):
   single voice : 3.07 s of audio rendered in 0.62 s (~5.0x audio/compute)
@@ -195,6 +195,29 @@ square_bass.json   Square Bass      osc1=square   osc2=saw      filter=lowpass@2
 sync_lead.json     Hard Sync Lead   osc1=saw      osc2=saw      filter=lowpass@3200Hz  [sync]
 ```
 
+### Show a patch with every default
+
+```
+$ python3 -m hardsync show patches/glass_bell.json
+{
+  "amp_env": {
+    "attack": 0.001,
+    "curve": 6,
+    "decay": 1.2,
+    "release": 0.8,
+    "sustain": 0.0
+  },
+  "delay": {
+    "feedback": 0.35,
+    "mix": 0.0,
+    "time": 0.25
+  },
+  ...
+```
+
+The output is valid patch JSON, so it is a handy starting point for a new
+patch.
+
 ### Measure aliasing
 
 ```
@@ -235,7 +258,7 @@ and open http://localhost:8000/out.wav.
 ```
 $ python3 -m unittest discover -s tests -v
 ...
-Ran 37 tests in 1.1s
+Ran 102 tests in 10.1s
 
 OK
 ```

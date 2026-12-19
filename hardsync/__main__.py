@@ -114,6 +114,18 @@ def cmd_alias(args):
     return 0
 
 
+def cmd_show(args):
+    """Print a patch with every default filled in, as loadable JSON."""
+    import json
+    try:
+        patch = load_patch(args.patch)
+    except (OSError, PatchError) as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 2
+    print(json.dumps(patch, indent=2, sort_keys=True))
+    return 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(
         prog="python3 -m hardsync",
@@ -140,6 +152,8 @@ def build_parser():
     r.add_argument("--rate", type=sample_rate_arg, default=argparse.SUPPRESS,
                    help="sample rate in Hz (default 44100)")
     sub.add_parser("patches", help="list bundled patches")
+    sh = sub.add_parser("show", help="print a patch with all defaults filled in")
+    sh.add_argument("patch", help="path to a JSON patch")
     a = sub.add_parser("alias", help="measure oscillator aliasing, naive vs PolyBLEP")
     a.add_argument("--wave", nargs="+", default=["saw", "square", "pulse"],
                    choices=WAVEFORMS, help="waveforms to measure")
@@ -160,6 +174,8 @@ def main(argv=None):
         return cmd_render(args)
     if args.cmd == "patches":
         return cmd_patches(args)
+    if args.cmd == "show":
+        return cmd_show(args)
     if args.cmd == "alias":
         if not 0.0 < args.pulse_width < 1.0:
             print("error: --pulse-width must be between 0 and 1", file=sys.stderr)
